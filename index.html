@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14202b">
+<title>Aviso de entrega</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de rua — direta, grande, legível no sol
+   IDEA: a etiqueta de envio colada na caixa: blocos retos, fita laranja
+   PICTURE: o próprio formulário, em uma coluna, com barra de envio fixa
+   COLOUR and TYPE: branco, tinta azul-escura, fita laranja; Archivo
+   LAYOUT: coluna única ≤560px, cabeçalho com Parada #, rodapé fixo com WhatsApp */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f161c);--pn:light-dark(#f2f4f6,#18222b);--ink:light-dark(#14202b,#eef2f5);--mu:light-dark(#566472,#9aa7b3);--ln:light-dark(#d3d9df,#2c3944);--ac:light-dark(#d9480f,#ff7a33);--ok:light-dark(#128c4a,#25b864);--er:light-dark(#c92a2a,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:150px}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+input,textarea,select,button{font:inherit;color:inherit}
+input,textarea,select{width:100%;font-size:17px;padding:11px 12px;border:1.5px solid var(--ln);border-radius:10px;background:var(--bg);min-height:48px}
+input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--ac) 55%,transparent);outline-offset:1px;border-color:var(--ac)}
+button{cursor:pointer;border:1.5px solid var(--ln);background:var(--pn);border-radius:10px;min-height:48px;padding:0 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+label.f{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}
+.hint{font-size:13px;color:var(--mu);margin:5px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="g" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.6H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9.4 4.6V4.5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+ <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+ <symbol id="clk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+ <symbol id="rf" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+ <symbol id="cam" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></symbol>
+ <symbol id="vid" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></symbol>
+ <symbol id="bar" viewBox="0 0 24 24"><path d="M4 5v14M8 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></symbol>
+ <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg);border-bottom:6px solid var(--ac)}
+header .wrap{display:flex;align-items:center;gap:10px;padding-block:10px}
+header h1{font-size:19px;font-weight:800;margin:0;flex:1;line-height:1.1}
+.par{display:flex;align-items:center;gap:4px;font-weight:800;font-size:20px}
+.par input{width:84px;min-height:44px;font-size:22px;font-weight:800;text-align:center;padding:4px;background:var(--bg);color:var(--ink);border-color:var(--ac)}
+header button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 35%,transparent);padding:0 11px}
+.proto{font-size:13px;color:var(--mu);margin:8px 0 0}
+</style>
+<header><div class="wrap">
+ <h1>Aviso de<br>entrega</h1>
+ <label class="par" for="parada">#<input id="parada" type="number" inputmode="numeric" min="1" aria-label="Número da parada"></label>
+ <button id="bCfg" aria-label="Configurações"><svg class="i"><use href="#g"/></svg></button>
+</div></header>
+<style>
+.net{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:8px 0 0}
+.net b{font-weight:700}.net .on{color:var(--ok)}.net .off{color:var(--er)}
+</style>
+<div class="wrap">
+ <div class="net"><b id="netSt">…</b><span id="swSt" style="color:var(--mu)"></span></div>
+ <p class="proto">Versão de teste: as ocorrências ficam salvas no celular. A subida para a planilha e o Drive entra na etapa final.</p>
+</div>
+
+<style>
+.strip{display:grid;gap:8px;margin-top:12px}
+.st{display:flex;align-items:center;gap:10px;background:var(--pn);border-radius:12px;padding:8px 8px 8px 12px}
+.st span{flex:1;font-size:15px;font-variant-numeric:tabular-nums}
+.st small{display:block;color:var(--mu);font-size:13px}
+.st button{min-height:44px;padding:0 10px;background:var(--bg)}
+.st a{color:var(--ac);font-weight:600;font-size:14px}
+</style>
+<div class="wrap strip">
+ <div class="st"><svg class="i"><use href="#pin"/></svg><span><b id="gpsTxt">Buscando GPS…</b><small id="gpsSub">a posição é registrada ao abrir</small></span><button id="bGps" aria-label="Atualizar GPS"><svg class="i"><use href="#rf"/></svg></button></div>
+ <div class="st"><svg class="i"><use href="#clk"/></svg><span><b id="dtTxt">—</b><small>data e hora ao abrir</small></span><button id="bDt" aria-label="Atualizar data e hora"><svg class="i"><use href="#rf"/></svg></button></div>
+</div>
+
+<style>
+section{margin-top:22px}
+section h2{font-size:15px;font-weight:800;margin:0 0 2px;padding-bottom:6px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+section h2 small{font-weight:400;color:var(--mu);font-size:13px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}.row>.sm{flex:0 0 32%}
+.err{color:var(--er);font-size:13px;margin:5px 0 0;min-height:0}
+</style>
+<div class="wrap">
+<section>
+ <h2>Cliente</h2>
+ <label class="f" for="nome">Nome <span style="font-weight:400;color:var(--mu)">(opcional)</span></label>
+ <input id="nome" autocomplete="off" autocapitalize="words">
+ <label class="f" for="tel">WhatsApp do cliente *</label>
+ <div class="row"><input id="tel" type="tel" inputmode="tel" autocomplete="off" placeholder="(18) 99999-9999"><button id="bPaste" style="flex:0 0 auto">Colar</button></div>
+ <p class="hint" id="telFmt">Copie o número no outro app e toque em Colar.</p>
+</section>
+
+<section>
+ <h2>Endereço <small id="geoHint"></small></h2>
+ <div class="row">
+  <div><label class="f" for="rua">Rua</label><input id="rua" autocomplete="off"></div>
+  <div class="sm"><label class="f" for="num">Número</label><input id="num" inputmode="numeric" autocomplete="off"></div>
+ </div>
+</section>
+
+<style>
+.qty{display:flex;gap:8px}
+.qty button{flex:0 0 56px;font-size:24px;padding:0}
+.qty input{text-align:center;font-size:20px;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.chips button{min-height:46px;font-size:14px;font-weight:700;letter-spacing:.01em;background:var(--bg)}
+.chips button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
+</style>
+<section>
+ <h2>Entrega</h2>
+ <label class="f" for="itens">Quantidade de itens</label>
+ <div class="qty"><button id="bMenos" aria-label="Menos um item">−</button><input id="itens" type="number" inputmode="numeric" min="1" value="1"><button id="bMais" aria-label="Mais um item">+</button></div>
+ <label class="f">Onde deixou</label>
+ <div class="chips" id="locais"></div>
+ <label class="f" for="receb">Quem recebeu <span style="font-weight:400;color:var(--mu)">(condomínio, portaria…)</span></label>
+ <input id="receb" autocomplete="off" autocapitalize="words">
+ <label class="f" for="obs">Observação</label>
+ <textarea id="obs" rows="2"></textarea>
+ <label class="f" for="pid">ID do pacote</label>
+ <div class="row"><input id="pid" autocomplete="off" autocapitalize="characters"><button id="bScan" style="flex:0 0 auto"><svg class="i"><use href="#bar"/></svg>Ler</button></div>
+ <p class="hint" id="pidMsg">Toque em Ler e fotografe o código de barras ou QR. Se não ler, digite.</p>
+ <input id="scanIn" type="file" accept="image/*" capture="environment" hidden>
+</section>
+
+<style>
+.media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.slot{position:relative;aspect-ratio:1;border:2px dashed var(--ln);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-weight:600;font-size:14px;cursor:pointer;overflow:hidden;background:var(--pn)}
+.slot svg.i{width:30px;height:30px}
+.slot img,.slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slot.has{border-style:solid;border-color:var(--ink)}
+.slot .tag{position:absolute;left:6px;bottom:6px;background:var(--ink);color:var(--bg);font-size:12px;padding:2px 7px;border-radius:6px;z-index:1}
+.slot .rm{position:absolute;right:6px;top:6px;z-index:2;min-height:40px;width:40px;padding:0;border-radius:50%;background:var(--bg)}
+.slot.vid{border-color:var(--ac)}
+</style>
+<section>
+ <h2>Fotos e vídeo <small id="mediaSum">todas opcionais</small></h2>
+ <div class="media" id="media"></div>
+ <p class="err" id="vidWarn"></p>
+ <button id="bGal" style="width:100%;margin-top:4px">Salvar fotos e vídeo na galeria</button>
+ <p class="hint" id="galMsg">Os arquivos vão para a pasta Downloads e aparecem na galeria.</p>
+ <input id="vidIn" type="file" accept="video/*" capture="environment" hidden>
+</section>
+
+<style>
+.msg{white-space:pre-wrap;background:var(--pn);border-left:5px solid var(--ok);border-radius:4px 12px 12px 4px;padding:12px 14px;font-size:15px;margin-top:10px;overflow-wrap:anywhere}
+</style>
+<section>
+ <h2>Mensagem <small><button id="bCopy" style="min-height:40px;font-size:13px">Copiar</button></small></h2>
+ <div class="msg" id="msg"></div>
+ <p class="hint">O texto é montado pelo modelo nas configurações.</p>
+</section>
+
+<style>
+.lst{list-style:none;margin:8px 0 0;padding:0}
+.lst li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln);font-size:14px}
+.lst li div{flex:1}.lst li b{font-size:15px}
+.lst small{color:var(--mu);display:block}
+.lst button{min-height:40px;font-size:13px;padding:0 10px}
+.pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pn);white-space:nowrap}
+</style>
+<section>
+ <h2>Salvas no celular <small id="qCount">0</small></h2>
+ <ul class="lst" id="qList"></ul>
+ <p class="hint" id="qEmpty">Cada aviso enviado (ou cada "Nova entrega" com dados) fica guardado aqui, mesmo sem internet e mesmo fechando o app.</p>
+</section>
+</div>
+
+<style>
+footer{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1.5px solid var(--ln);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+footer .wrap{display:flex;gap:8px}
+#send{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:12px;background:var(--ok);color:#fff;font-weight:800;font-size:18px;text-decoration:none}
+#send.off{background:var(--ln);color:var(--mu)}
+#bNova{flex:0 0 auto;min-height:56px}
+#sendSt{font-size:13px;text-align:center;margin:0 0 6px;color:var(--mu)}
+</style>
+<footer><div class="wrap" style="display:block">
+ <p id="sendSt">Informe o WhatsApp do cliente.</p>
+ <div style="display:flex;gap:8px"><a id="send" class="off" href="#" rel="noopener">Enviar no WhatsApp</a><button id="bNova">Nova entrega</button></div>
+</div></footer>
+
+<style>
+.ov{position:fixed;inset:0;z-index:20;background:rgba(10,15,20,.6);display:flex;align-items:flex-end;justify-content:center}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0;font-size:20px;font-weight:800}
+.vars{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.vars code{background:var(--pn);border-radius:6px;padding:2px 6px;font-size:13px}
+.btns{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.btns .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:1}
+#rec .sheet{background:#000;color:#fff;text-align:center}
+#live{width:100%;max-height:60vh;border-radius:12px;background:#111}
+#recBtn{width:84px;height:84px;border-radius:50%;background:#e03131;border:5px solid #fff;margin:12px auto 0;display:flex;color:#fff;font-size:22px;font-weight:800}
+#recBtn.on{border-radius:18px}
+</style>
+<div class="ov" id="cfgBox" hidden><div class="sheet" role="dialog" aria-label="Configurações">
+ <h3>Configurações</h3>
+ <label class="f" for="cEnt">Seu nome (entra na mensagem)</label><input id="cEnt">
+ <label class="f" for="cApp">Abrir qual WhatsApp</label>
+ <select id="cApp"><option value="pessoal">WhatsApp pessoal</option><option value="business">WhatsApp Business</option><option value="perguntar">Perguntar na hora (wa.me)</option></select>
+ <label class="f" for="cSeg">Duração máxima do vídeo (segundos)</label><input id="cSeg" type="number" inputmode="numeric" min="2" max="30">
+ <label class="f" for="cLoc">Opções de "Onde deixou" — uma por linha</label>
+ <textarea id="cLoc" rows="8"></textarea>
+ <p class="hint">Formato: <b>BOTÃO = texto na mensagem</b>. Ex.: <b>QUINTAL = no quintal</b>. Sem o “=”, usa o próprio nome em minúsculas.</p>
+ <label class="f" for="cMod">Modelo da mensagem</label>
+ <textarea id="cMod" rows="7"></textarea>
+ <p class="hint">Trechos entre <b>[ ]</b> só aparecem se todas as variáveis dentro deles estiverem preenchidas.</p>
+ <div class="vars" id="varList"></div>
+ <div class="btns"><button id="cSave" class="pri">Salvar</button><button id="cReset">Restaurar padrão</button><button id="cClose">Fechar</button></div>
+</div></div>
+
+<div class="ov" id="rec" hidden><div class="sheet">
+ <video id="live" playsinline muted autoplay></video>
+ <p id="recTxt" style="margin:10px 0 0;font-weight:700">Toque para gravar</p>
+ <button id="recBtn" aria-label="Gravar">●</button>
+ <div class="btns"><button id="recCancel" style="flex:1;background:#222;color:#fff;border-color:#444">Cancelar</button></div>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const LS={get(k,d){try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}}};
+const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,
+ locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
+ modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
+let cfg=Object.assign({},DEF,LS.get('cfg',{}));
+/* ---------- armazenamento no celular (IndexedDB): rascunho + ocorrências ---------- */
+const DB=(()=>{let p=null;
+ const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('aviso-entrega',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('occ',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+ const run=(store,mode,fn)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)}));
+ return{get:k=>run('kv','readonly',s=>s.get(k)),set:(k,v)=>run('kv','readwrite',s=>s.put(v,k)),put:o=>run('occ','readwrite',s=>s.put(o)),all:()=>run('occ','readonly',s=>s.getAll()),del:id=>run('occ','readwrite',s=>s.delete(id))};
+})();
+const novoId=()=>{const a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
+const BASE=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
+const st={id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,dt:new Date(),geoAuto:false};
+const SLOTS=['Etiqueta','Pacote','Local'];
+const isAndroid=/Android/i.test(navigator.userAgent);
+const pad=n=>String(n).padStart(2,'0');
+const fData=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+const fHora=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const mb=b=>b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB';
+
+/* ---------- parada, data/hora ---------- */
+$('#parada').value=LS.get('parada',1);
+$('#parada').addEventListener('change',e=>{LS.set('parada',Math.max(1,+e.target.value||1));update()});
+function setNow(){st.dt=new Date();$('#dtTxt').textContent=`${fData(st.dt)} · ${fHora(st.dt)}`;update()}
+$('#bDt').onclick=setNow;
+
+/* ---------- GPS ao abrir ---------- */
+let watch=null,t0=0;
+function gps(){
+ const el=$('#gpsTxt'),sub=$('#gpsSub');
+ if(!navigator.geolocation){el.textContent='GPS indisponível';return}
+ if(watch!=null)navigator.geolocation.clearWatch(watch);
+ el.textContent='Buscando GPS…';sub.textContent='aguarde a precisão melhorar';t0=Date.now();
+ try{watch=navigator.geolocation.watchPosition(p=>{
+  st.lat=p.coords.latitude;st.lng=p.coords.longitude;st.acc=Math.round(p.coords.accuracy);showPos();salvarRascunho();
+  if(st.acc<=15||Date.now()-t0>25000){navigator.geolocation.clearWatch(watch);watch=null;geocode()}
+ },e=>{el.textContent=e.code===1?'Localização bloqueada':'Sem sinal de GPS';sub.textContent=e.code===1?'permita a localização para este site e toque em ↻':'toque em ↻ para tentar de novo'},
+ {enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch(e){el.textContent='GPS indisponível aqui'}
+}
+function showPos(){
+ const sub=$('#gpsSub');$('#gpsTxt').textContent=`${st.lat.toFixed(6)}, ${st.lng.toFixed(6)}`;
+ sub.innerHTML='';sub.append(`precisão ±${st.acc} m · `);
+ const a=document.createElement('a');a.href=`https://maps.google.com/?q=${st.lat},${st.lng}`;a.textContent='ver no mapa';a.target='_blank';sub.append(a);
+}
+$('#bGps').onclick=gps;
+async function geocode(){
+ if(st.lat==null||($('#rua').value&&!st.geoAuto))return;
+ try{
+  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${st.lat}&lon=${st.lng}&zoom=18&addressdetails=1&accept-language=pt-BR`);
+  const a=(await r.json()).address||{};
+  if(a.road&&(!$('#rua').value||st.geoAuto)){$('#rua').value=a.road;st.geoAuto=true}
+  if(a.house_number&&!$('#num').value)$('#num').value=a.house_number;
+  $('#geoHint').textContent='preenchido pelo GPS — confira';update();
+ }catch(e){$('#geoHint').textContent=''}
+}
+$('#rua').addEventListener('input',()=>{st.geoAuto=false;$('#geoHint').textContent=''});
+
+/* ---------- telefone ---------- */
+function normTel(v){let d=(v||'').replace(/\D/g,'').replace(/^0+/,'');if(d.length===10||d.length===11)d='55'+d;return /^55\d{10,11}$/.test(d)?d:''}
+function showTel(d){return `+55 (${d.slice(2,4)}) ${d.length===13?d.slice(4,9)+'-'+d.slice(9):d.slice(4,8)+'-'+d.slice(8)}`}
+$('#bPaste').onclick=async()=>{
+ try{const t=await navigator.clipboard.readText();if(t){$('#tel').value=t.trim();update();return}}catch(e){}
+ $('#tel').focus();$('#telFmt').textContent='Não deu para colar sozinho aqui: segure no campo e escolha Colar.';
+};
+
+/* ---------- itens ---------- */
+const itens=()=>Math.max(1,parseInt($('#itens').value,10)||1);
+$('#bMenos').onclick=()=>{$('#itens').value=Math.max(1,itens()-1);update()};
+$('#bMais').onclick=()=>{$('#itens').value=itens()+1;update()};
+$('#itens').addEventListener('blur',()=>{$('#itens').value=itens();update()});
+
+/* ---------- onde deixou (editável nas configurações) ---------- */
+function locais(){return cfg.locais.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf('=');return i<0?{rot:l,txt:l.toLowerCase()}:{rot:l.slice(0,i).trim(),txt:l.slice(i+1).trim()}})}
+function renderChips(){
+ const box=$('#locais');box.innerHTML='';const L=locais();
+ if(st.local&&!L.some(o=>o.rot===st.local.rot))st.local=null;
+ L.forEach(o=>{const b=document.createElement('button');b.type='button';b.textContent=o.rot;b.setAttribute('aria-pressed',st.local?.rot===o.rot);
+  b.onclick=()=>{st.local=st.local?.rot===o.rot?null:o;renderChips();update()};box.append(b)});
+}
+
+/* ---------- fotos (reduzidas no celular) ---------- */
+async function compress(file,max=1600,q=.72){
+ try{const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});const s=Math.min(1,max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',q))}catch(e){return file}
+}
+function renderMedia(){
+ const box=$('#media');box.innerHTML='';
+ SLOTS.forEach((nome,i)=>{
+  const f=st.fotos[i],s=document.createElement('label');s.className='slot'+(f?' has':'');
+  if(f){const img=document.createElement('img');img.src=f.url;img.alt=nome;s.append(img);
+   const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.setAttribute('aria-label','Remover foto '+nome);rm.innerHTML='<svg class="i"><use href="#x"/></svg>';
+   rm.onclick=e=>{e.preventDefault();URL.revokeObjectURL(f.url);st.fotos[i]=null;renderMedia()};s.append(rm);
+  }else{s.innerHTML='<svg class="i"><use href="#cam"/></svg>';s.append('Foto '+(i+1))}
+  const tag=document.createElement('span');tag.className='tag';tag.textContent=nome;s.append(tag);
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';inp.hidden=true;
+  inp.onchange=async()=>{const file=inp.files[0];if(!file)return;const b=await compress(file);if(st.fotos[i])URL.revokeObjectURL(st.fotos[i].url);
+   st.fotos[i]={blob:b,url:URL.createObjectURL(b)};renderMedia();if(i===0&&!$('#pid').value)lerCodigo(file)};
+  s.append(inp);box.append(s);
+ });
+ const v=st.video,s=document.createElement('div');s.className='slot vid'+(v?' has':'');s.tabIndex=0;s.setAttribute('role','button');
+ if(v){const el=document.createElement('video');el.src=v.url;el.muted=true;el.loop=true;el.autoplay=true;el.playsInline=true;s.append(el);
+  const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.setAttribute('aria-label','Remover vídeo');rm.innerHTML='<svg class="i"><use href="#x"/></svg>';
+  rm.onclick=e=>{e.stopPropagation();URL.revokeObjectURL(v.url);st.video=null;$('#vidWarn').textContent='';renderMedia()};s.append(rm);
+ }else{s.innerHTML='<svg class="i"><use href="#vid"/></svg>';s.append(`Vídeo até ${cfg.videoSeg} s`);s.onclick=gravar}
+ const tag=document.createElement('span');tag.className='tag';tag.textContent='Vídeo';s.append(tag);box.append(s);
+ const n=st.fotos.filter(Boolean).length,tot=st.fotos.reduce((a,f)=>a+(f?f.blob.size:0),0)+(v?v.blob.size:0);
+ $('#mediaSum').textContent=n||v?`${n} foto${n===1?'':'s'}${v?' · 1 vídeo':''} · ${mb(tot)}`:'todas opcionais';
+ salvarRascunho();
+}
+
+/* ---------- salvar na galeria (pasta Downloads) ---------- */
+$('#bGal').onclick=async()=>{
+ const L=[...st.fotos.map((f,i)=>f&&{b:f.blob,n:SLOTS[i].toLowerCase()}),st.video&&{b:st.video.blob,n:'video'}].filter(Boolean);
+ if(!L.length){$('#galMsg').textContent='Ainda não há fotos ou vídeo nesta entrega.';return}
+ const pre=`parada${$('#parada').value}_${st.id.slice(0,4)}`;
+ for(const m of L){
+  const ext=m.b.type.startsWith('video')?(m.b.type.includes('webm')?'webm':'mp4'):'jpg';
+  const a=document.createElement('a'),u=URL.createObjectURL(m.b);a.href=u;a.download=`${pre}_${m.n}.${ext}`;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),15000);await new Promise(r=>setTimeout(r,800));
+ }
+ $('#galMsg').textContent=`✔ ${L.length} arquivo(s) enviados para Downloads. Se o Chrome perguntar, permita vários downloads.`;
+};
+
+/* ---------- leitura de código de barras / QR ---------- */
+async function lerCodigo(file){
+ const m=$('#pidMsg');
+ if(!('BarcodeDetector' in window)){m.textContent='Este navegador não lê códigos. Digite o ID.';return}
+ m.textContent='Lendo código…';
+ try{const r=await new BarcodeDetector().detect(await createImageBitmap(file));
+  if(r.length){const v=r.map(x=>x.rawValue).sort((a,b)=>b.length-a.length)[0];$('#pid').value=v;m.textContent='Código lido ✔ Confira o ID.';update()}
+  else m.textContent='Não consegui ler o código. Tente outra foto mais de perto ou digite.';
+ }catch(e){m.textContent='Não consegui ler o código. Digite o ID.'}
+}
+$('#bScan').onclick=()=>$('#scanIn').click();
+$('#scanIn').onchange=e=>{const f=e.target.files[0];if(f)lerCodigo(f);e.target.value=''};
+
+/* ---------- vídeo: grava e para sozinho no limite ---------- */
+function setVideo(blob){if(st.video)URL.revokeObjectURL(st.video.url);st.video={blob,url:URL.createObjectURL(blob)};renderMedia()}
+let stream=null,mr=null,tick=null;
+function fecharRec(){clearInterval(tick);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#rec').hidden=true;$('#recBtn').classList.remove('on');$('#recBtn').textContent='●'}
+async function gravar(){
+ $('#vidWarn').textContent='';
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#vidIn').click();return}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:854},height:{ideal:480}},audio:false})}
+ catch(e){$('#vidIn').click();return}
+ $('#live').srcObject=stream;$('#rec').hidden=false;$('#recTxt').textContent=`Toque para gravar (até ${cfg.videoSeg} s)`;
+}
+$('#recBtn').onclick=()=>{
+ if(mr&&mr.state==='recording'){mr.stop();return}
+ const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ const ch=[];mr=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:1200000}:{});
+ mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
+ mr.onstop=()=>{setVideo(new Blob(ch,{type:mr.mimeType||'video/webm'}));fecharRec()};
+ mr.start();$('#recBtn').classList.add('on');$('#recBtn').textContent='■';
+ let rest=cfg.videoSeg;$('#recTxt').textContent=`Gravando… ${rest} s`;
+ tick=setInterval(()=>{rest--;$('#recTxt').textContent=`Gravando… ${Math.max(rest,0)} s`;if(rest<=0&&mr.state==='recording')mr.stop()},1000);
+};
+$('#recCancel').onclick=()=>{if(mr&&mr.state==='recording'){mr.onstop=null;mr.stop()}fecharRec()};
+$('#vidIn').onchange=e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;setVideo(f);
+ const v=document.createElement('video');v.preload='metadata';v.src=URL.createObjectURL(f);
+ v.onloadedmetadata=()=>{if(v.duration>cfg.videoSeg+.5)$('#vidWarn').textContent=`O vídeo tem ${Math.round(v.duration)} s (limite ${cfg.videoSeg} s). Grave de novo se quiser um arquivo menor.`;URL.revokeObjectURL(v.src)};
+};
+
+/* ---------- mensagem ---------- */
+function endereco(){const r=$('#rua').value.trim(),n=$('#num').value.trim();return r&&n?`${r}, ${n}`:r||(n?`nº ${n}`:'')}
+function vars(){const n=itens();return{nome:$('#nome').value.trim(),entregador:cfg.entregador.trim(),parada:$('#parada').value,itens:n===1?'1 item':n+' itens',
+ local:st.local?.txt||'',endereco:endereco(),rua:$('#rua').value.trim(),numero:$('#num').value.trim(),recebedor:$('#receb').value.trim(),obs:$('#obs').value.trim(),
+ id:$('#pid').value.trim(),hora:fHora(st.dt),data:fData(st.dt),link:`${BASE}c.html?id=${st.id}`}}
+function montar(){
+ const V=vars(),sub=t=>t.replace(/\{(\w+)\}/g,(m,k)=>k in V?V[k]:m);
+ return sub(cfg.modelo.replace(/\[([^\[\]]*)\]/g,(m,blk)=>{const ks=[...blk.matchAll(/\{(\w+)\}/g)].map(x=>x[1]);return ks.every(k=>V[k])?blk:''})).replace(/[ \t]{2,}/g,' ').trim();
+}
+function waHref(tel,txt){
+ const t=encodeURIComponent(txt);
+ if(isAndroid&&cfg.app!=='perguntar')return `intent://send/?phone=${tel}&text=${t}#Intent;scheme=whatsapp;package=${cfg.app==='business'?'com.whatsapp.w4b':'com.whatsapp'};end`;
+ return `https://wa.me/${tel}?text=${t}`;
+}
+function update(){
+ const txt=montar();$('#msg').textContent=txt;
+ const tel=normTel($('#tel').value),a=$('#send');
+ $('#telFmt').textContent=tel?`Será enviado para ${showTel(tel)}`:($('#tel').value?'Número incompleto: use DDD + número.':'Copie o número no outro app e toque em Colar.');
+ if(tel){a.href=waHref(tel,txt);a.classList.remove('off');$('#sendSt').textContent=`${cfg.app==='business'?'WhatsApp Business':cfg.app==='pessoal'?'WhatsApp pessoal':'WhatsApp'} · parada #${$('#parada').value}`}
+ else{a.href='#';a.classList.add('off');$('#sendSt').textContent='Informe o WhatsApp do cliente.'}
+ salvarRascunho();
+}
+['nome','tel','rua','num','itens','receb','obs','pid'].forEach(id=>$('#'+id).addEventListener('input',update));
+$('#send').onclick=e=>{if($('#send').classList.contains('off')){e.preventDefault();$('#tel').focus();return}
+ st.status='avisado';salvarOcc('avisado');setTimeout(()=>{$('#sendSt').textContent='✔ Salvo no celular e WhatsApp aberto. Depois de enviar, toque em Nova entrega.'},300)};
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(montar());$('#bCopy').textContent='Copiado ✔'}catch(e){$('#bCopy').textContent='Não copiou'}setTimeout(()=>$('#bCopy').textContent='Copiar',1500)};
+
+/* ---------- nova entrega ---------- */
+$('#bNova').onclick=async()=>{
+ if(temDados())await salvarOcc(st.status||'sem aviso');
+ const p=(+$('#parada').value||0)+1;$('#parada').value=p;LS.set('parada',p);
+ ['nome','tel','rua','num','receb','obs','pid'].forEach(id=>$('#'+id).value='');$('#itens').value=1;
+ st.fotos.forEach(f=>f&&URL.revokeObjectURL(f.url));if(st.video)URL.revokeObjectURL(st.video.url);
+ Object.assign(st,{id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,geoAuto:false});
+ $('#geoHint').textContent='';$('#vidWarn').textContent='';$('#pidMsg').textContent='Toque em Ler e fotografe o código de barras ou QR. Se não ler, digite.';
+ renderChips();renderMedia();setNow();gps();scrollTo({top:0,behavior:'smooth'});
+};
+
+/* ---------- configurações ---------- */
+$('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
+function abrirCfg(){$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
+$('#bCfg').onclick=abrirCfg;
+$('#cClose').onclick=()=>$('#cfgBox').hidden=true;
+$('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
+$('#cSave').onclick=()=>{
+ cfg={entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
+  locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
+ LS.set('cfg',cfg);$('#cfgBox').hidden=true;renderChips();renderMedia();update();
+};
+
+/* ---------- rascunho: nada se perde ao fechar o app ---------- */
+const CAMPOS=['nome','tel','rua','num','itens','receb','obs','pid'];
+let pronto=false,dTimer=null;
+const temDados=()=>CAMPOS.some(k=>k!=='itens'&&$('#'+k).value.trim())||st.fotos.some(Boolean)||!!st.video||!!st.local;
+function salvarRascunho(){
+ if(!pronto)return;clearTimeout(dTimer);
+ dTimer=setTimeout(()=>{const c={};CAMPOS.forEach(k=>c[k]=$('#'+k).value);
+  DB.set('rascunho',{id:st.id,status:st.status,campos:c,local:st.local,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,
+   dt:st.dt.getTime(),lat:st.lat,lng:st.lng,acc:st.acc,geoAuto:st.geoAuto}).catch(()=>{})},400);
+}
+async function restaurar(){
+ try{const r=await DB.get('rascunho');if(!r)return false;
+  CAMPOS.forEach(k=>{if(r.campos&&r.campos[k]!=null)$('#'+k).value=r.campos[k]});
+  Object.assign(st,{id:r.id||st.id,status:r.status||null,local:r.local||null,dt:new Date(r.dt||Date.now()),lat:r.lat??null,lng:r.lng??null,acc:r.acc??null,geoAuto:!!r.geoAuto,
+   fotos:(r.fotos||[null,null,null]).map(b=>b?{blob:b,url:URL.createObjectURL(b)}:null),video:r.video?{blob:r.video,url:URL.createObjectURL(r.video)}:null});
+  $('#dtTxt').textContent=`${fData(st.dt)} · ${fHora(st.dt)}`;if(st.lat!=null)showPos();return true;
+ }catch(e){return false}
+}
+
+/* ---------- ocorrências salvas no celular (fila para a etapa final) ---------- */
+async function salvarOcc(status){
+ const V=vars();
+ const o={id:st.id,status,criado:st.dt.getTime(),salvoEm:Date.now(),parada:+$('#parada').value||null,telefone:normTel($('#tel').value),nome:V.nome,
+  rua:V.rua,numero:V.numero,endereco:V.endereco,itens:itens(),local:st.local?.rot||'',recebedor:V.recebedor,obs:V.obs,idPacote:V.id,
+  lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:montar(),link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
+ try{await DB.put(o);renderLista()}catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
+}
+async function renderLista(){
+ let L=[];try{L=await DB.all()||[]}catch(e){}
+ L.sort((a,b)=>b.salvoEm-a.salvoEm);
+ $('#qCount').textContent=L.length?`${L.length} · aguardando a etapa final`:'0';$('#qEmpty').hidden=!!L.length;
+ const ul=$('#qList');ul.innerHTML='';
+ L.slice(0,60).forEach(o=>{
+  const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=(o.fotos||[]).filter(Boolean).length;
+  const b=document.createElement('b');b.textContent=`#${o.parada??'—'} · ${fHora(dt)} · ${o.telefone?showTel(o.telefone):'sem telefone'}`;
+  const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video?' + vídeo':''}`].filter(Boolean).join(' · ');
+  const pill=document.createElement('span');pill.className='pill';pill.textContent=o.status==='avisado'?'avisado':'sem aviso';
+  const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';
+  rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
+  d.append(b,sm);li.append(d,pill,rm);ul.append(li);
+ });
+}
+
+/* ---------- internet e modo offline ---------- */
+function net(){const on=navigator.onLine,el=$('#netSt');el.textContent=on?'● Com internet':'● Sem internet: tudo fica salvo no celular';el.className=on?'on':'off';if(on&&st.lat!=null&&!$('#rua').value)geocode()}
+addEventListener('online',net);addEventListener('offline',net);
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('#swSt').textContent='✔ pronto para usar sem internet').catch(()=>$('#swSt').textContent='(modo sem internet só funciona no endereço publicado)')}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+(async()=>{
+ const ok=await restaurar();renderChips();renderMedia();
+ if(ok)update();else setNow();
+ if(!ok||st.lat==null)gps();
+ net();pronto=true;salvarRascunho();renderLista();
+ if(ok&&temDados())$('#sendSt').textContent='✔ Rascunho recuperado';
+})();
+}
+</script>
+</body>
+</html>

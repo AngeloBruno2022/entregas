@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comprovante de entrega</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f161c);--ink:light-dark(#14202b,#eef2f5);--mu:light-dark(#566472,#9aa7b3);--ac:light-dark(#d9480f,#ff7a33)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+header{background:var(--ink);color:var(--bg);border-bottom:6px solid var(--ac);padding:18px}
+h1{margin:0;font-size:22px}
+main{max-width:520px;margin:0 auto;padding:24px 18px}
+code{font-size:15px}
+p{color:var(--mu)}
+</style>
+</head>
+<body>
+<header><h1>Comprovante de entrega</h1></header>
+<main>
+ <h2 style="margin-top:0">Em preparação</h2>
+ <p>As fotos, o vídeo e o local desta entrega vão aparecer aqui assim que forem enviados pelo entregador.</p>
+ <p>Código do comprovante: <code id="cid">—</code></p>
+</main>
+<script>{const id=new URLSearchParams(location.search).get('id');if(id)document.getElementById('cid').textContent=id}</script>
+</body>
+</html>
