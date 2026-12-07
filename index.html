@@ -26,6 +26,7 @@ input,textarea,select,button{font:inherit;color:inherit}
 input,textarea,select{width:100%;font-size:17px;padding:11px 12px;border:1.5px solid var(--ln);border-radius:10px;background:var(--bg);min-height:48px}
 input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--ac) 55%,transparent);outline-offset:1px;border-color:var(--ac)}
 button{cursor:pointer;border:1.5px solid var(--ln);background:var(--pn);border-radius:10px;min-height:48px;padding:0 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+[hidden]{display:none!important}
 label.f{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}
 .hint{font-size:13px;color:var(--mu);margin:5px 0 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -163,6 +164,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 .lst li div{flex:1}.lst li b{font-size:15px}
 .lst small{color:var(--mu);display:block}
 .lst button{min-height:40px;font-size:13px;padding:0 10px}
+.lk{display:flex;gap:14px;margin-top:4px}.lk a{color:var(--ac);font-weight:700;font-size:14px;text-decoration:none}
 .pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pn);white-space:nowrap}
 </style>
 <section>
@@ -523,7 +525,7 @@ async function salvarOcc(status){
 }
 
 /* ---------- envio para o servidor (Drive + planilha), um por vez, com nova tentativa sozinho ---------- */
-let enviando=false;
+let enviando=false;const semPasta=new Set();
 const b64=b=>new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>er(r.error);r.readAsDataURL(b)});
 const syncMsg=(t,cor)=>{const el=$('#syncSt');el.textContent=t;el.style.color=cor||'var(--mu)'};
 async function sincronizar(){
@@ -542,10 +544,15 @@ async function sincronizar(){
    const r=await fetch(SRV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:cfg.chave,occ,arquivos})});
    const j=await r.json().catch(()=>({ok:false,erro:'resposta inválida'}));
    if(!j.ok)throw new Error(j.erro==='chave'?'chave do servidor incorreta':'o servidor recusou ('+(j.erro||'erro')+')');
-   await DB.put({...occ,fotos:null,video:null,nFotos:arquivos.filter(a=>a.tipo!=='video').length,temVideo:!!video,enviadoServidor:true,enviadoEm:Date.now()});
+   await DB.put({...occ,fotos:null,video:null,nFotos:arquivos.filter(a=>a.tipo!=='video').length,temVideo:!!video,enviadoServidor:true,enviadoEm:Date.now(),pasta:j.pasta||''});
    renderLista();
   }
   syncMsg(L.length?'· ✔ tudo no Drive':'','var(--ok)');
+  for(const o of (await DB.all()||[]).filter(o=>o.enviadoServidor&&!o.pasta&&!semPasta.has(o.id)).slice(0,20)){
+   semPasta.add(o.id);
+   const j=await(await fetch(`${SRV}?pasta=${o.id}&k=${encodeURIComponent(cfg.chave)}`)).json().catch(()=>({}));
+   if(j.url){await DB.put({...o,pasta:j.url});renderLista()}
+  }
  }catch(e){syncMsg('· ⚠ envio pausado: '+(e instanceof TypeError?'sem conexão':e.message)+'. Tento de novo sozinho.','var(--er)')}
  finally{enviando=false}
 }
@@ -559,12 +566,17 @@ async function renderLista(){
  const ul=$('#qList');ul.innerHTML='';
  L.slice(0,60).forEach(o=>{
   const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=o.nFotos??(o.fotos||[]).filter(Boolean).length;
-  const b=document.createElement('b');b.textContent=`#${o.parada??'—'} · ${fHora(dt)} · ${o.telefone?showTel(o.telefone):'sem telefone'}`;
+  const b=document.createElement('b');b.textContent=[`#${o.parada??'—'}`,fHora(dt),o.nome,o.telefone?showTel(o.telefone):'sem telefone'].filter(Boolean).join(' · ');
   const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
   const pill=document.createElement('span');pill.className='pill';pill.textContent=`${o.status==='avisado'?'avisado':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
   const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';rm.hidden=!!o.enviadoServidor;
   rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
-  d.append(b,sm);li.append(d,pill,rm);ul.append(li);
+  d.append(b,sm);
+  if(o.pasta||o.enviadoServidor){const lk=document.createElement('div');lk.className='lk';
+   if(o.pasta){const a=document.createElement('a');a.href=o.pasta;a.target='_blank';a.rel='noopener';a.textContent='📁 Pasta';lk.append(a)}
+   if(o.link){const a=document.createElement('a');a.href=o.link;a.target='_blank';a.rel='noopener';a.textContent='🧾 Comprovante';lk.append(a)}
+   d.append(lk)}
+  li.append(d,pill,rm);ul.append(li);
  });
 }
 
