@@ -62,8 +62,8 @@ header button{background:transparent;color:var(--bg);border-color:color-mix(in s
 .net b{font-weight:700}.net .on{color:var(--ok)}.net .off{color:var(--er)}
 </style>
 <div class="wrap">
- <div class="net"><b id="netSt">…</b><span id="swSt" style="color:var(--mu)"></span></div>
- <p class="proto">Versão de teste: as ocorrências ficam salvas no celular. A subida para a planilha e o Drive entra na etapa final.</p>
+ <div class="net"><b id="netSt">…</b><span id="syncSt"></span><span id="swSt" style="color:var(--mu)"></span></div>
+ <p class="proto">Cada ocorrência fica salva no celular e sobe sozinha para o Drive quando houver internet.</p>
 </div>
 
 <style>
@@ -202,6 +202,9 @@ footer .wrap{display:flex;gap:8px}
 <div class="ov" id="cfgBox" hidden><div class="sheet" role="dialog" aria-label="Configurações">
  <h3>Configurações</h3>
  <label class="f" for="cEnt">Seu nome (entra na mensagem)</label><input id="cEnt">
+ <label class="f" for="cKey">Chave do servidor</label>
+ <div class="row"><input id="cKey" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="cTest" type="button" style="flex:0 0 auto">Testar</button></div>
+ <p class="hint" id="cTestMsg">A chave aparece no Apps Script ao rodar "instalar".</p>
  <label class="f" for="cApp">Abrir qual WhatsApp</label>
  <select id="cApp"><option value="pessoal">WhatsApp pessoal</option><option value="business">WhatsApp Business</option><option value="perguntar">Perguntar na hora (wa.me)</option></select>
  <label class="f" for="cSeg">Duração máxima do vídeo (segundos)</label><input id="cSeg" type="number" inputmode="numeric" min="2" max="30">
@@ -235,11 +238,13 @@ footer .wrap{display:flex;gap:8px}
  <div class="btns"><button id="recCancel" style="flex:1;background:#222;color:#fff;border-color:#444">Cancelar</button></div>
 </div></div>
 
+<script src="config.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const LS={get(k,d){try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}}};
-const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,
+const SRV=(typeof SERVIDOR==='string'?SERVIDOR:'').trim();
+const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',
  locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
  modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
@@ -247,7 +252,7 @@ let cfg=Object.assign({},DEF,LS.get('cfg',{}));
 const DB=(()=>{let p=null;
  const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('aviso-entrega',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('occ',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
  const run=(store,mode,fn)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)}));
- return{get:k=>run('kv','readonly',s=>s.get(k)),set:(k,v)=>run('kv','readwrite',s=>s.put(v,k)),put:o=>run('occ','readwrite',s=>s.put(o)),all:()=>run('occ','readonly',s=>s.getAll()),del:id=>run('occ','readwrite',s=>s.delete(id))};
+ return{get:k=>run('kv','readonly',s=>s.get(k)),set:(k,v)=>run('kv','readwrite',s=>s.put(v,k)),put:o=>run('occ','readwrite',s=>s.put(o)),one:id=>run('occ','readonly',s=>s.get(id)),all:()=>run('occ','readonly',s=>s.getAll()),del:id=>run('occ','readwrite',s=>s.delete(id))};
 })();
 const novoId=()=>{const a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
 const BASE=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
@@ -470,14 +475,22 @@ $('#bNova').onclick=async()=>{
 
 /* ---------- configurações ---------- */
 $('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
-function abrirCfg(){$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
+function abrirCfg(){$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
 $('#bCfg').onclick=abrirCfg;
 $('#cClose').onclick=()=>$('#cfgBox').hidden=true;
 $('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
 $('#cSave').onclick=()=>{
- cfg={entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
+ cfg={chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
   locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
- LS.set('cfg',cfg);$('#cfgBox').hidden=true;renderChips();renderMedia();update();
+ LS.set('cfg',cfg);$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
+};
+$('#cTest').onclick=async()=>{
+ const m=$('#cTestMsg'),k=$('#cKey').value.trim();
+ if(!SRV){m.textContent='⚠ Falta colocar o endereço do servidor no arquivo config.js.';return}
+ if(!k){m.textContent='⚠ Cole a chave primeiro.';return}
+ m.textContent='Testando…';
+ try{const j=await(await fetch(`${SRV}?ping=${encodeURIComponent(k)}`)).json();m.textContent=j.ok?'✔ Conectado ao servidor. Toque em Salvar.':'⚠ Chave incorreta.'}
+ catch(e){m.textContent='⚠ Sem resposta do servidor. Confira a internet e o endereço no config.js.'}
 };
 
 /* ---------- rascunho: nada se perde ao fechar o app ---------- */
@@ -505,19 +518,51 @@ async function salvarOcc(status){
  const o={id:st.id,status,criado:st.dt.getTime(),salvoEm:Date.now(),parada:+$('#parada').value||null,telefone:normTel($('#tel').value),nome:V.nome,
   rua:V.rua,numero:V.numero,endereco:V.endereco,itens:itens(),local:st.local?.rot||'',recebedor:V.recebedor,obs:V.obs,idPacote:V.id,
   lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:montar(),link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
- try{await DB.put(o);renderLista()}catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
+ try{const ex=await DB.one(o.id);if(ex&&ex.enviadoServidor)return;await DB.put(o);renderLista();sincronizar()}
+ catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
 }
+
+/* ---------- envio para o servidor (Drive + planilha), um por vez, com nova tentativa sozinho ---------- */
+let enviando=false;
+const b64=b=>new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>er(r.error);r.readAsDataURL(b)});
+const syncMsg=(t,cor)=>{const el=$('#syncSt');el.textContent=t;el.style.color=cor||'var(--mu)'};
+async function sincronizar(){
+ if(enviando)return;
+ if(!SRV||!cfg.chave){syncMsg('· servidor não configurado (⚙️)','var(--er)');return}
+ if(!navigator.onLine)return;
+ enviando=true;
+ try{
+  const L=(await DB.all()||[]).filter(o=>!o.enviadoServidor).sort((a,b)=>a.salvoEm-b.salvoEm);
+  for(let i=0;i<L.length;i++){
+   const o=L[i];syncMsg(`· enviando ${i+1} de ${L.length}…`);
+   const arquivos=[];
+   for(let k=0;k<3;k++)if(o.fotos&&o.fotos[k])arquivos.push({tipo:['etiqueta','pacote','local'][k],mime:'image/jpeg',b64:await b64(o.fotos[k])});
+   if(o.video)arquivos.push({tipo:'video',mime:o.video.type||'video/mp4',b64:await b64(o.video)});
+   const {fotos,video,...occ}=o;
+   const r=await fetch(SRV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:cfg.chave,occ,arquivos})});
+   const j=await r.json().catch(()=>({ok:false,erro:'resposta inválida'}));
+   if(!j.ok)throw new Error(j.erro==='chave'?'chave do servidor incorreta':'o servidor recusou ('+(j.erro||'erro')+')');
+   await DB.put({...occ,fotos:null,video:null,nFotos:arquivos.filter(a=>a.tipo!=='video').length,temVideo:!!video,enviadoServidor:true,enviadoEm:Date.now()});
+   renderLista();
+  }
+  syncMsg(L.length?'· ✔ tudo no Drive':'','var(--ok)');
+ }catch(e){syncMsg('· ⚠ envio pausado: '+(e instanceof TypeError?'sem conexão':e.message)+'. Tento de novo sozinho.','var(--er)')}
+ finally{enviando=false}
+}
+addEventListener('online',()=>sincronizar());
+setInterval(sincronizar,60000);
 async function renderLista(){
  let L=[];try{L=await DB.all()||[]}catch(e){}
  L.sort((a,b)=>b.salvoEm-a.salvoEm);
- $('#qCount').textContent=L.length?`${L.length} · aguardando a etapa final`:'0';$('#qEmpty').hidden=!!L.length;
+ const fila=L.filter(o=>!o.enviadoServidor).length;
+ $('#qCount').textContent=L.length?`${L.length} · ${fila?fila+' na fila':'tudo no Drive'}`:'0';$('#qEmpty').hidden=!!L.length;
  const ul=$('#qList');ul.innerHTML='';
  L.slice(0,60).forEach(o=>{
-  const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=(o.fotos||[]).filter(Boolean).length;
+  const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=o.nFotos??(o.fotos||[]).filter(Boolean).length;
   const b=document.createElement('b');b.textContent=`#${o.parada??'—'} · ${fHora(dt)} · ${o.telefone?showTel(o.telefone):'sem telefone'}`;
-  const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video?' + vídeo':''}`].filter(Boolean).join(' · ');
-  const pill=document.createElement('span');pill.className='pill';pill.textContent=o.status==='avisado'?'avisado':'sem aviso';
-  const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';
+  const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
+  const pill=document.createElement('span');pill.className='pill';pill.textContent=`${o.status==='avisado'?'avisado':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
+  const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';rm.hidden=!!o.enviadoServidor;
   rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
   d.append(b,sm);li.append(d,pill,rm);ul.append(li);
  });
@@ -533,7 +578,9 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
  const ok=await restaurar();renderChips();renderMedia();
  if(ok)update();else setNow();
  if(!ok||st.lat==null)gps();
- net();pronto=true;salvarRascunho();renderLista();
+ net();pronto=true;salvarRascunho();
+ try{const lim=Date.now()-30*864e5;for(const o of await DB.all()||[])if(o.enviadoServidor&&o.criado<lim)await DB.del(o.id)}catch(e){}
+ renderLista();sincronizar();
  if(ok&&temDados())$('#sendSt').textContent='✔ Rascunho recuperado';
 })();
 }
