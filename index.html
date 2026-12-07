@@ -125,7 +125,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
  <textarea id="obs" rows="2"></textarea>
  <label class="f" for="pid">ID do pacote</label>
  <div class="row"><input id="pid" autocomplete="off" autocapitalize="characters"><button id="bScan" style="flex:0 0 auto"><svg class="i"><use href="#bar"/></svg>Ler</button></div>
- <p class="hint" id="pidMsg">Toque em Ler e fotografe o código de barras ou QR. Se não ler, digite.</p>
+ <p class="hint" id="pidMsg">Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.</p>
  <input id="scanIn" type="file" accept="image/*" capture="environment" hidden>
 </section>
 
@@ -213,6 +213,19 @@ footer .wrap{display:flex;gap:8px}
  <p class="hint">Trechos entre <b>[ ]</b> só aparecem se todas as variáveis dentro deles estiverem preenchidas.</p>
  <div class="vars" id="varList"></div>
  <div class="btns"><button id="cSave" class="pri">Salvar</button><button id="cReset">Restaurar padrão</button><button id="cClose">Fechar</button></div>
+</div></div>
+
+<style>
+#scan .sheet{background:#000;color:#fff;text-align:center}
+.scw{position:relative;border-radius:12px;overflow:hidden;background:#111}
+#scanV{display:block;width:100%;max-height:60vh;object-fit:cover}
+.scw i{position:absolute;inset:28% 10%;border:3px solid #ff7a33;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+#scan .btns button{flex:1;background:#222;color:#fff;border-color:#444}
+</style>
+<div class="ov" id="scan" hidden><div class="sheet">
+ <div class="scw"><video id="scanV" playsinline muted autoplay></video><i></i></div>
+ <p id="scanTxt" style="margin:10px 0 0;font-weight:700">Aponte para o código de barras ou QR</p>
+ <div class="btns"><button id="scanLuz" hidden>Lanterna</button><button id="scanFoto">Tirar foto</button><button id="scanCancel">Cancelar</button></div>
 </div></div>
 
 <div class="ov" id="rec" hidden><div class="sheet">
@@ -360,7 +373,33 @@ async function lerCodigo(file){
   else m.textContent='Não consegui ler o código. Tente outra foto mais de perto ou digite.';
  }catch(e){m.textContent='Não consegui ler o código. Digite o ID.'}
 }
-$('#bScan').onclick=()=>$('#scanIn').click();
+/* leitura ao vivo: abre a câmera e preenche sozinho ao achar o código (como no ODK) */
+let scStream=null,scTimer=null,scDet=null;
+function fecharScan(){clearTimeout(scTimer);if(scStream)scStream.getTracks().forEach(t=>t.stop());scStream=null;$('#scan').hidden=true}
+async function abrirScan(){
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia){$('#scanIn').click();return}
+ try{scDet=scDet||new BarcodeDetector();
+  scStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})}
+ catch(e){$('#scanIn').click();return}
+ const v=$('#scanV');v.srcObject=scStream;$('#scan').hidden=false;v.play().catch(()=>{});
+ $('#scanTxt').textContent='Aponte para o código de barras ou QR';
+ const tr=scStream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};let luz=false;
+ $('#scanLuz').hidden=!cap.torch;$('#scanLuz').textContent='Lanterna';
+ $('#scanLuz').onclick=()=>{luz=!luz;tr.applyConstraints({advanced:[{torch:luz}]}).catch(()=>{});$('#scanLuz').textContent=luz?'Apagar lanterna':'Lanterna'};
+ const t0=Date.now();
+ const loop=async()=>{
+  if(!scStream)return;
+  try{if(v.readyState>=2){const r=await scDet.detect(v);
+   if(r.length){$('#pid').value=r.map(x=>x.rawValue).sort((a,b)=>b.length-a.length)[0];$('#pidMsg').textContent='Código lido ✔ Confira o ID.';
+    try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}fecharScan();update();return}}}catch(e){}
+  if(Date.now()-t0>12000)$('#scanTxt').textContent='Ainda não leu? Aproxime, use a lanterna ou toque em Tirar foto.';
+  scTimer=setTimeout(loop,180);
+ };
+ loop();
+}
+$('#bScan').onclick=abrirScan;
+$('#scanFoto').onclick=()=>{fecharScan();$('#scanIn').click()};
+$('#scanCancel').onclick=fecharScan;
 $('#scanIn').onchange=e=>{const f=e.target.files[0];if(f)lerCodigo(f);e.target.value=''};
 
 /* ---------- vídeo: grava e para sozinho no limite ---------- */
@@ -425,7 +464,7 @@ $('#bNova').onclick=async()=>{
  ['nome','tel','rua','num','receb','obs','pid'].forEach(id=>$('#'+id).value='');$('#itens').value=1;
  st.fotos.forEach(f=>f&&URL.revokeObjectURL(f.url));if(st.video)URL.revokeObjectURL(st.video.url);
  Object.assign(st,{id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,geoAuto:false});
- $('#geoHint').textContent='';$('#vidWarn').textContent='';$('#pidMsg').textContent='Toque em Ler e fotografe o código de barras ou QR. Se não ler, digite.';
+ $('#geoHint').textContent='';$('#vidWarn').textContent='';$('#pidMsg').textContent='Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.';
  renderChips();renderMedia();setNow();gps();scrollTo({top:0,behavior:'smooth'});
 };
 
