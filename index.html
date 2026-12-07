@@ -461,19 +461,22 @@ function update(){
 }
 ['nome','tel','rua','num','itens','receb','obs','pid'].forEach(id=>$('#'+id).addEventListener('input',update));
 $('#send').onclick=e=>{if($('#send').classList.contains('off')){e.preventDefault();$('#tel').focus();return}
- st.status='avisado';salvarOcc('avisado');setTimeout(()=>{$('#sendSt').textContent='✔ Salvo no celular e WhatsApp aberto. Depois de enviar, toque em Nova entrega.'},300)};
+ const p=$('#parada').value;st.status='avisado';
+ salvarOcc('avisado').then(()=>setTimeout(async()=>{await novaEntrega(false);$('#sendSt').textContent=`✔ Aviso da parada #${p} salvo. Pronto para a próxima entrega.`},1200));
+};
 $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(montar());$('#bCopy').textContent='Copiado ✔'}catch(e){$('#bCopy').textContent='Não copiou'}setTimeout(()=>$('#bCopy').textContent='Copiar',1500)};
 
 /* ---------- nova entrega ---------- */
-$('#bNova').onclick=async()=>{
- if(temDados())await salvarOcc(st.status||'sem aviso');
+async function novaEntrega(salvar){
+ if(salvar&&temDados())await salvarOcc(st.status||'sem aviso');
  const p=(+$('#parada').value||0)+1;$('#parada').value=p;LS.set('parada',p);
  ['nome','tel','rua','num','receb','obs','pid'].forEach(id=>$('#'+id).value='');$('#itens').value=1;
  st.fotos.forEach(f=>f&&URL.revokeObjectURL(f.url));if(st.video)URL.revokeObjectURL(st.video.url);
  Object.assign(st,{id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,geoAuto:false});
  $('#geoHint').textContent='';$('#vidWarn').textContent='';$('#pidMsg').textContent='Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.';
  renderChips();renderMedia();setNow();gps();scrollTo({top:0,behavior:'smooth'});
-};
+}
+$('#bNova').onclick=()=>novaEntrega(true);
 
 /* ---------- configurações ---------- */
 $('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
@@ -576,6 +579,8 @@ async function renderLista(){
    if(o.pasta){const a=document.createElement('a');a.href=o.pasta;a.target='_blank';a.rel='noopener';a.textContent='📁 Pasta';lk.append(a)}
    if(o.link){const a=document.createElement('a');a.href=o.link;a.target='_blank';a.rel='noopener';a.textContent='🧾 Comprovante';lk.append(a)}
    d.append(lk)}
+  if(o.telefone&&o.mensagem){const lk=d.querySelector('.lk')||d.appendChild(Object.assign(document.createElement('div'),{className:'lk'}));
+   const a=document.createElement('a');a.href=waHref(o.telefone,o.mensagem);a.textContent='💬 Reenviar';lk.append(a)}
   li.append(d,pill,rm);ul.append(li);
  });
 }
