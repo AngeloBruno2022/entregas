@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14202b">
 <meta name="robots" content="noindex">
-<title>Comprovante de entrega</title>
+<title>📦✅ Comprovante de entrega</title>
+<meta name="description" content="Toque para ver as fotos, o vídeo e o local da entrega.">
+<meta property="og:title" content="📦✅ Comprovante de entrega">
+<meta property="og:description" content="Toque para ver as fotos, o vídeo e o local da entrega.">
+<meta property="og:type" content="website">
+<!-- Se o endereço do site mudar, troque também o endereço da imagem abaixo -->
+<meta property="og:image" content="https://angelobruno2022.github.io/entregas/icon-512.png">
+<meta property="og:image:width" content="512"><meta property="og:image:height" content="512">
 <style>
 /* Comprovante que o cliente abre pelo link do WhatsApp: rápido, claro, sem dados pessoais */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0f161c);--pn:light-dark(#f2f4f6,#18222b);--ink:light-dark(#14202b,#eef2f5);--mu:light-dark(#566472,#9aa7b3);--ln:light-dark(#d3d9df,#2c3944);--ac:light-dark(#d9480f,#ff7a33);--ok:light-dark(#128c4a,#25b864)}
@@ -30,7 +37,8 @@ dt{color:var(--mu);font-size:14px;padding-top:2px}dd{margin:0;font-weight:600;ov
 .msg{padding:24px 0;color:var(--mu)}
 footer{max-width:560px;margin:0 auto;padding:8px 16px 32px;color:var(--mu);font-size:13px}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:9}
-#zoom[hidden]{display:none}#zoom img{max-width:100%;max-height:100%}
+#zoom[hidden]{display:none}#zoom img,#zoom video{max-width:100%;max-height:100%}
+#zoom button{position:absolute;top:12px;right:12px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:22px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -38,11 +46,11 @@ footer{max-width:560px;margin:0 auto;padding:8px 16px 32px;color:var(--mu);font-
 <header><div><h1>Comprovante de entrega</h1></div></header>
 <main id="main"><p class="msg">Carregando comprovante…</p></main>
 <footer>Fotos, vídeo e local registrados pelo entregador no momento da entrega. Este comprovante fica disponível por 30 dias.</footer>
-<div id="zoom" hidden><img alt="Foto ampliada"></div>
+<div id="zoom" hidden><button type="button" aria-label="Fechar">✕</button><div id="zc"></div></div>
 <script src="config.js"></script>
 <script>
 {
-const main=document.getElementById('main'),zoom=document.getElementById('zoom');
+const main=document.getElementById('main'),zoom=document.getElementById('zoom'),zc=document.getElementById('zc');
 const SRV=(typeof SERVIDOR==='string'?SERVIDOR:'').trim();
 const id=new URLSearchParams(location.search).get('id')||'';
 const NOMES={etiqueta:'Etiqueta',pacote:'Pacote',local:'Local',video:'Vídeo'};
@@ -70,7 +78,7 @@ async function carregar(){
    const src=`data:${a.mime};base64,${a.b64}`;
    const m=t==='video'?el('video',{src,muted:true,loop:true,autoplay:true,playsInline:true}):el('img',{src,alt:NOMES[t]});
    box.prepend(m);box.classList.remove('load');
-   if(t!=='video')box.onclick=()=>{zoom.firstElementChild.src=src;zoom.hidden=false};
+   box.onclick=()=>{zc.replaceChildren(t==='video'?el('video',{src,muted:true,loop:true,autoplay:true,playsInline:true,controls:true}):el('img',{src,alt:NOMES[t]}));zoom.hidden=false};
   }).catch(()=>box.remove());
  });
 
@@ -81,7 +89,7 @@ async function carregar(){
    el('a',{href:`https://maps.google.com/?q=${la},${lo}`,target:'_blank',rel:'noopener'},'Abrir no Google Maps')));
  }
 }
-zoom.onclick=()=>{zoom.hidden=true};
+zoom.onclick=e=>{if(e.target===zoom||e.target.tagName==='BUTTON'||e.target.tagName==='IMG'){zoom.hidden=true;zc.replaceChildren()}};
 carregar();
 }
 </script>

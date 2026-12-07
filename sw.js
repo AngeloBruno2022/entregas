@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo (v1 → v2…).
-const CACHE = 'aviso-entrega-v3';
+const CACHE = 'aviso-entrega-v5';
 const FILES = ['./', './index.html', './c.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
