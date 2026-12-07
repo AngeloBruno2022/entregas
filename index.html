@@ -165,6 +165,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 .lst small{color:var(--mu);display:block}
 .lst button{min-height:40px;font-size:13px;padding:0 10px}
 .lk{display:flex;gap:14px;margin-top:4px}.lk a{color:var(--ac);font-weight:700;font-size:14px;text-decoration:none}
+.pill.pend{color:var(--er)}
 .pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pn);white-space:nowrap}
 </style>
 <section>
@@ -241,6 +242,7 @@ footer .wrap{display:flex;gap:8px}
 </div></div>
 
 <script src="config.js"></script>
+<script src="envio.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -250,12 +252,6 @@ const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',
  locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
  modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
-/* ---------- armazenamento no celular (IndexedDB): rascunho + ocorrências ---------- */
-const DB=(()=>{let p=null;
- const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('aviso-entrega',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('occ',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
- const run=(store,mode,fn)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)}));
- return{get:k=>run('kv','readonly',s=>s.get(k)),set:(k,v)=>run('kv','readwrite',s=>s.put(v,k)),put:o=>run('occ','readwrite',s=>s.put(o)),one:id=>run('occ','readonly',s=>s.get(id)),all:()=>run('occ','readonly',s=>s.getAll()),del:id=>run('occ','readwrite',s=>s.delete(id))};
-})();
 const novoId=()=>{const a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
 const BASE=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
 const st={id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,dt:new Date(),geoAuto:false};
@@ -461,8 +457,11 @@ function update(){
 }
 ['nome','tel','rua','num','itens','receb','obs','pid'].forEach(id=>$('#'+id).addEventListener('input',update));
 $('#send').onclick=e=>{if($('#send').classList.contains('off')){e.preventDefault();$('#tel').focus();return}
- const p=$('#parada').value;st.status='avisado';
- salvarOcc('avisado').then(()=>setTimeout(async()=>{await novaEntrega(false);$('#sendSt').textContent=`✔ Aviso da parada #${p} salvo. Pronto para a próxima entrega.`},1200));
+ const p=$('#parada').value,semNet=!navigator.onLine;
+ if(semNet)e.preventDefault();
+ st.status=semNet?'pendente':'avisado';
+ salvarOcc(st.status).then(()=>setTimeout(async()=>{await novaEntrega(false);
+  $('#sendSt').textContent=semNet?`⚠ Sem internet: o WhatsApp não abre a conversa sem sinal. A parada #${p} ficou salva como aviso pendente: quando o sinal voltar, toque em 💬 Reenviar nela.`:`✔ Aviso da parada #${p} salvo. Pronto para a próxima entrega.`},semNet?0:1200));
 };
 $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(montar());$('#bCopy').textContent='Copiado ✔'}catch(e){$('#bCopy').textContent='Não copiou'}setTimeout(()=>$('#bCopy').textContent='Copiar',1500)};
 
@@ -487,7 +486,7 @@ $('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
 $('#cSave').onclick=()=>{
  cfg={chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
   locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
- LS.set('cfg',cfg);$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
+ LS.set('cfg',cfg);DB.set('chave',cfg.chave).catch(()=>{});$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
 };
 $('#cTest').onclick=async()=>{
  const m=$('#cTestMsg'),k=$('#cKey').value.trim();
@@ -523,40 +522,29 @@ async function salvarOcc(status){
  const o={id:st.id,status,criado:st.dt.getTime(),salvoEm:Date.now(),parada:+$('#parada').value||null,telefone:normTel($('#tel').value),nome:V.nome,
   rua:V.rua,numero:V.numero,endereco:V.endereco,itens:itens(),local:st.local?.rot||'',recebedor:V.recebedor,obs:V.obs,idPacote:V.id,
   lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:montar(),link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
- try{const ex=await DB.one(o.id);if(ex&&ex.enviadoServidor)return;await DB.put(o);renderLista();sincronizar()}
+ try{const ex=await DB.one(o.id);if(ex&&ex.enviadoServidor)return;await DB.put(o);renderLista();agendarFundo();sincronizar()}
  catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
 }
 
-/* ---------- envio para o servidor (Drive + planilha), um por vez, com nova tentativa sozinho ---------- */
+/* ---------- envio para o servidor (Drive + planilha): agora com o app aberto e, quando o sinal voltar, em segundo plano ---------- */
 let enviando=false;const semPasta=new Set();
-const b64=b=>new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>er(r.error);r.readAsDataURL(b)});
 const syncMsg=(t,cor)=>{const el=$('#syncSt');el.textContent=t;el.style.color=cor||'var(--mu)'};
+// pede ao Android para rodar o envio quando houver internet, mesmo com o app fechado (Chrome)
+const agendarFundo=()=>{try{navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.sync&&r.sync.register('enviar-fila')).catch(()=>{})}catch(e){}};
 async function sincronizar(){
  if(enviando)return;
  if(!SRV||!cfg.chave){syncMsg('· servidor não configurado (⚙️)','var(--er)');return}
- if(!navigator.onLine)return;
+ if(!navigator.onLine){agendarFundo();return}
  enviando=true;
  try{
-  const L=(await DB.all()||[]).filter(o=>!o.enviadoServidor).sort((a,b)=>a.salvoEm-b.salvoEm);
-  for(let i=0;i<L.length;i++){
-   const o=L[i];syncMsg(`· enviando ${i+1} de ${L.length}…`);
-   const arquivos=[];
-   for(let k=0;k<3;k++)if(o.fotos&&o.fotos[k])arquivos.push({tipo:['etiqueta','pacote','local'][k],mime:'image/jpeg',b64:await b64(o.fotos[k])});
-   if(o.video)arquivos.push({tipo:'video',mime:o.video.type||'video/mp4',b64:await b64(o.video)});
-   const {fotos,video,...occ}=o;
-   const r=await fetch(SRV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:cfg.chave,occ,arquivos})});
-   const j=await r.json().catch(()=>({ok:false,erro:'resposta inválida'}));
-   if(!j.ok)throw new Error(j.erro==='chave'?'chave do servidor incorreta':'o servidor recusou ('+(j.erro||'erro')+')');
-   await DB.put({...occ,fotos:null,video:null,nFotos:arquivos.filter(a=>a.tipo!=='video').length,temVideo:!!video,enviadoServidor:true,enviadoEm:Date.now(),pasta:j.pasta||''});
-   renderLista();
-  }
-  syncMsg(L.length?'· ✔ tudo no Drive':'','var(--ok)');
+  const n=await enviarFila(SRV,cfg.chave,(i,t)=>{syncMsg(`· enviando ${i} de ${t}…`);renderLista()});
+  renderLista();syncMsg(n?'· ✔ tudo no Drive':'','var(--ok)');
   for(const o of (await DB.all()||[]).filter(o=>o.enviadoServidor&&!o.pasta&&!semPasta.has(o.id)).slice(0,20)){
    semPasta.add(o.id);
    const j=await(await fetch(`${SRV}?pasta=${o.id}&k=${encodeURIComponent(cfg.chave)}`)).json().catch(()=>({}));
    if(j.url){await DB.put({...o,pasta:j.url});renderLista()}
   }
- }catch(e){syncMsg('· ⚠ envio pausado: '+(e instanceof TypeError?'sem conexão':e.message)+'. Tento de novo sozinho.','var(--er)')}
+ }catch(e){syncMsg('· ⚠ envio pausado: '+(e instanceof TypeError?'sem conexão':e.message)+'. Tento de novo sozinho.','var(--er)');agendarFundo()}
  finally{enviando=false}
 }
 addEventListener('online',()=>sincronizar());
@@ -564,14 +552,15 @@ setInterval(sincronizar,60000);
 async function renderLista(){
  let L=[];try{L=await DB.all()||[]}catch(e){}
  L.sort((a,b)=>b.salvoEm-a.salvoEm);
- const fila=L.filter(o=>!o.enviadoServidor).length;
- $('#qCount').textContent=L.length?`${L.length} · ${fila?fila+' na fila':'tudo no Drive'}`:'0';$('#qEmpty').hidden=!!L.length;
+ const fila=L.filter(o=>!o.enviadoServidor).length,pend=L.filter(o=>o.status==='pendente').length;
+ $('#qCount').textContent=L.length?`${L.length} · ${fila?fila+' na fila':'tudo no Drive'}${pend?` · ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}`:''}`:'0';
+ if(pend&&navigator.onLine)$('#sendSt').textContent=`📶 Com internet: ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}. Toque em 💬 Reenviar na lista.`;$('#qEmpty').hidden=!!L.length;
  const ul=$('#qList');ul.innerHTML='';
  L.slice(0,60).forEach(o=>{
   const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=o.nFotos??(o.fotos||[]).filter(Boolean).length;
   const b=document.createElement('b');b.textContent=[`#${o.parada??'—'}`,fHora(dt),o.nome,o.telefone?showTel(o.telefone):'sem telefone'].filter(Boolean).join(' · ');
   const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
-  const pill=document.createElement('span');pill.className='pill';pill.textContent=`${o.status==='avisado'?'avisado':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
+  const pill=document.createElement('span');pill.className='pill'+(o.status==='pendente'?' pend':'');pill.textContent=`${o.status==='avisado'?'avisado':o.status==='pendente'?'⚠ aviso pendente':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
   const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';rm.hidden=!!o.enviadoServidor;
   rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
   d.append(b,sm);
@@ -580,14 +569,17 @@ async function renderLista(){
    if(o.link){const a=document.createElement('a');a.href=o.link;a.target='_blank';a.rel='noopener';a.textContent='🧾 Comprovante';lk.append(a)}
    d.append(lk)}
   if(o.telefone&&o.mensagem){const lk=d.querySelector('.lk')||d.appendChild(Object.assign(document.createElement('div'),{className:'lk'}));
-   const a=document.createElement('a');a.href=waHref(o.telefone,o.mensagem);a.textContent='💬 Reenviar';lk.append(a)}
+   const a=document.createElement('a');a.href=waHref(o.telefone,o.mensagem);a.textContent='💬 Reenviar';
+   a.onclick=e=>{if(!navigator.onLine){e.preventDefault();$('#sendSt').textContent='⚠ Ainda sem internet: o WhatsApp não abre a conversa sem sinal.';return}
+    if(o.status!=='avisado')DB.one(o.id).then(x=>x&&DB.put({...x,status:'avisado'})).then(()=>setTimeout(renderLista,800)).catch(()=>{})};
+   lk.append(a)}
   li.append(d,pill,rm);ul.append(li);
  });
 }
 
 /* ---------- internet e modo offline ---------- */
 function net(){const on=navigator.onLine,el=$('#netSt');el.textContent=on?'● Com internet':'● Sem internet: tudo fica salvo no celular';el.className=on?'on':'off';if(on&&st.lat!=null&&!$('#rua').value)geocode()}
-addEventListener('online',net);addEventListener('offline',net);
+addEventListener('online',()=>{net();renderLista()});addEventListener('offline',net);
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('#swSt').textContent='✔ pronto para usar sem internet').catch(()=>$('#swSt').textContent='(modo sem internet só funciona no endereço publicado)')}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
@@ -595,7 +587,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
  const ok=await restaurar();renderChips();renderMedia();
  if(ok)update();else setNow();
  if(!ok||st.lat==null)gps();
- net();pronto=true;salvarRascunho();
+ net();pronto=true;salvarRascunho();DB.set('chave',cfg.chave||'').catch(()=>{});
  try{const lim=Date.now()-30*864e5;for(const o of await DB.all()||[])if(o.enviadoServidor&&o.criado<lim)await DB.del(o.id)}catch(e){}
  renderLista();sincronizar();
  if(ok&&temDados())$('#sendSt').textContent='✔ Rascunho recuperado';

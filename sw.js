@@ -1,7 +1,9 @@
 // Guarda o app no celular para abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo (v1 → v2…).
-const CACHE = 'aviso-entrega-v7';
-const FILES = ['./', './index.html', './c.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+importScripts('config.js', 'envio.js');   // mesmo envio do app
+
+const CACHE = 'aviso-entrega-v8';
+const FILES = ['./', './index.html', './c.html', './config.js', './envio.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -22,5 +24,15 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
     return hit || net;
+  }));
+});
+
+// Envio em segundo plano: o Chrome chama quando a internet volta, mesmo com o app fechado.
+// Se falhar, o próprio Chrome tenta de novo mais tarde.
+self.addEventListener('sync', e => {
+  if (e.tag !== 'enviar-fila') return;
+  e.waitUntil(DB.get('chave').then(chave => {
+    const srv = (typeof SERVIDOR === 'string' ? SERVIDOR : '').trim();
+    return srv && chave ? enviarFila(srv, chave) : 0;
   }));
 });
