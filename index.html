@@ -49,13 +49,14 @@ header{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg);bor
 header .wrap{display:flex;align-items:center;gap:10px;padding-block:10px}
 header h1{font-size:19px;font-weight:800;margin:0;flex:1;line-height:1.1}
 .par{display:flex;align-items:center;gap:4px;font-weight:800;font-size:20px}
+.par #bParLimpa{min-height:44px;width:40px;padding:0;font-size:18px}
 .par input{width:84px;min-height:44px;font-size:22px;font-weight:800;text-align:center;padding:4px;background:var(--bg);color:var(--ink);border-color:var(--ac)}
 header button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 35%,transparent);padding:0 11px}
 .proto{font-size:13px;color:var(--mu);margin:8px 0 0}
 </style>
 <header><div class="wrap">
  <h1>Aviso de<br>entrega</h1>
- <label class="par" for="parada">#<input id="parada" type="number" inputmode="numeric" min="1" aria-label="Número da parada"></label>
+ <label class="par" for="parada">#<input id="parada" type="number" inputmode="numeric" min="1" aria-label="Número da parada"><button id="bParLimpa" type="button" aria-label="Limpar número da parada">✕</button></label>
  <button id="bCfg" aria-label="Configurações"><svg class="i"><use href="#g"/></svg></button>
 </div></header>
 <style>
@@ -124,7 +125,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
  <input id="receb" autocomplete="off" autocapitalize="words">
  <label class="f" for="obs">Observação</label>
  <textarea id="obs" rows="2"></textarea>
- <label class="f" for="pid">ID do pacote</label>
+ <label class="f" for="pid">ID do(s) pacote(s)</label>
  <div class="row"><input id="pid" autocomplete="off" autocapitalize="characters"><button id="bScan" style="flex:0 0 auto"><svg class="i"><use href="#bar"/></svg>Ler</button></div>
  <p class="hint" id="pidMsg">Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.</p>
  <input id="scanIn" type="file" accept="image/*" capture="environment" hidden>
@@ -171,6 +172,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 <section>
  <h2>Salvas no celular <small id="qCount">0</small></h2>
  <ul class="lst" id="qList"></ul>
+ <p class="hint" id="qDias"></p>
  <p class="hint" id="qEmpty">Cada aviso enviado (ou cada "Nova entrega" com dados) fica guardado aqui, mesmo sem internet e mesmo fechando o app.</p>
 </section>
 </div>
@@ -211,6 +213,7 @@ footer .wrap{display:flex;gap:8px}
  <label class="f" for="cApp">Abrir qual WhatsApp</label>
  <select id="cApp"><option value="pessoal">WhatsApp pessoal</option><option value="business">WhatsApp Business</option><option value="perguntar">Perguntar na hora (wa.me)</option></select>
  <label class="f" for="cSeg">Duração máxima do vídeo (segundos)</label><input id="cSeg" type="number" inputmode="numeric" min="2" max="30">
+ <label class="f" for="cDias">Dias na lista "Salvas no celular" depois de ir para o Drive</label><input id="cDias" type="number" inputmode="numeric" min="1" max="90">
  <label class="f" for="cLoc">Opções de "Onde deixou" — uma por linha</label>
  <textarea id="cLoc" rows="8"></textarea>
  <p class="hint">Formato: <b>BOTÃO = texto na mensagem</b>. Ex.: <b>QUINTAL = no quintal</b>. Sem o “=”, usa o próprio nome em minúsculas.</p>
@@ -234,6 +237,13 @@ footer .wrap{display:flex;gap:8px}
  <div class="btns"><button id="scanLuz" hidden>Lanterna</button><button id="scanFoto">Tirar foto</button><button id="scanCancel">Cancelar</button></div>
 </div></div>
 
+<div class="ov" id="foto" hidden><div class="sheet" style="background:#000;color:#fff;text-align:center">
+ <video id="fotoV" playsinline muted autoplay style="display:block;width:100%;max-height:62vh;object-fit:cover;border-radius:12px;background:#111"></video>
+ <p id="fotoTxt" style="margin:10px 0 0;font-weight:700">Foto</p>
+ <button id="fotoBtn" aria-label="Tirar foto" style="width:84px;height:84px;border-radius:50%;background:#fff;border:6px solid #888;margin:12px auto 0;display:flex"></button>
+ <div class="btns"><button id="fotoLuz" hidden style="flex:1;background:#222;color:#fff;border-color:#444">Lanterna</button><button id="fotoCancel" style="flex:1;background:#222;color:#fff;border-color:#444">Cancelar</button></div>
+</div></div>
+
 <div class="ov" id="rec" hidden><div class="sheet">
  <video id="live" playsinline muted autoplay></video>
  <p id="recTxt" style="margin:10px 0 0;font-weight:700">Toque para gravar</p>
@@ -248,7 +258,7 @@ footer .wrap{display:flex;gap:8px}
 const $=s=>document.querySelector(s);
 const LS={get(k,d){try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}}};
 const SRV=(typeof SERVIDOR==='string'?SERVIDOR:'').trim();
-const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',
+const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,
  locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
  modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
@@ -265,6 +275,7 @@ const mb=b=>b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toLocaleS
 /* ---------- parada, data/hora ---------- */
 $('#parada').value=LS.get('parada',1);
 $('#parada').addEventListener('change',e=>{LS.set('parada',Math.max(1,+e.target.value||1));update()});
+$('#bParLimpa').onclick=()=>{const i=$('#parada');i.value='';i.focus();update()};
 function setNow(){st.dt=new Date();$('#dtTxt').textContent=`${fData(st.dt)} · ${fHora(st.dt)}`;update()}
 $('#bDt').onclick=setNow;
 
@@ -331,15 +342,16 @@ async function compress(file,max=1600,q=.72){
 function renderMedia(){
  const box=$('#media');box.innerHTML='';
  SLOTS.forEach((nome,i)=>{
-  const f=st.fotos[i],s=document.createElement('label');s.className='slot'+(f?' has':'');
+  const f=st.fotos[i],s=document.createElement('div');s.className='slot'+(f?' has':'');s.tabIndex=0;s.setAttribute('role','button');
   if(f){const img=document.createElement('img');img.src=f.url;img.alt=nome;s.append(img);
    const rm=document.createElement('button');rm.type='button';rm.className='rm';rm.setAttribute('aria-label','Remover foto '+nome);rm.innerHTML='<svg class="i"><use href="#x"/></svg>';
-   rm.onclick=e=>{e.preventDefault();URL.revokeObjectURL(f.url);st.fotos[i]=null;renderMedia()};s.append(rm);
+   rm.onclick=e=>{e.stopPropagation();URL.revokeObjectURL(f.url);st.fotos[i]=null;renderMedia()};s.append(rm);
   }else{s.innerHTML='<svg class="i"><use href="#cam"/></svg>';s.append('Foto '+(i+1))}
   const tag=document.createElement('span');tag.className='tag';tag.textContent=nome;s.append(tag);
   const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';inp.hidden=true;
-  inp.onchange=async()=>{const file=inp.files[0];if(!file)return;const b=await compress(file);if(st.fotos[i])URL.revokeObjectURL(st.fotos[i].url);
-   st.fotos[i]={blob:b,url:URL.createObjectURL(b)};renderMedia();if(i===0&&!$('#pid').value)lerCodigo(file)};
+  inp.onchange=async()=>{const file=inp.files[0];if(!file)return;colocarFoto(i,await compress(file))};   // plano B: câmera do celular
+  inp.onclick=e=>e.stopPropagation();
+  s.onclick=()=>abrirFoto(i,inp);
   s.append(inp);box.append(s);
  });
  const v=st.video,s=document.createElement('div');s.className='slot vid'+(v?' has':'');s.tabIndex=0;s.setAttribute('role','button');
@@ -352,6 +364,33 @@ function renderMedia(){
  $('#mediaSum').textContent=n||v?`${n} foto${n===1?'':'s'}${v?' · 1 vídeo':''} · ${mb(tot)}`:'todas opcionais';
  salvarRascunho();
 }
+
+function colocarFoto(i,b){
+ if(st.fotos[i])URL.revokeObjectURL(st.fotos[i].url);
+ st.fotos[i]={blob:b,url:URL.createObjectURL(b)};renderMedia();
+ if(i===0)lerCodigo(b);   // foto da etiqueta: tenta ler o código sozinho
+}
+let ftStream=null,ftSlot=0;
+function fecharFoto(){if(ftStream)ftStream.getTracks().forEach(t=>t.stop());ftStream=null;$('#foto').hidden=true}
+async function abrirFoto(i,inp){
+ ftSlot=i;
+ if(!navigator.mediaDevices?.getUserMedia)return inp.click();
+ try{ftStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+ catch(e){return inp.click()}
+ const v=$('#fotoV');v.srcObject=ftStream;$('#foto').hidden=false;v.play().catch(()=>{});
+ $('#fotoTxt').textContent=`Foto ${i+1} · ${SLOTS[i]}`;
+ const tr=ftStream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};let luz=false;
+ $('#fotoLuz').hidden=!cap.torch;$('#fotoLuz').textContent='Lanterna';
+ $('#fotoLuz').onclick=()=>{luz=!luz;tr.applyConstraints({advanced:[{torch:luz}]}).catch(()=>{});$('#fotoLuz').textContent=luz?'Apagar lanterna':'Lanterna'};
+}
+$('#fotoBtn').onclick=()=>{
+ const v=$('#fotoV');if(!v.videoWidth)return;
+ const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');
+ c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+ c.toBlob(b=>{if(b)colocarFoto(ftSlot,b);fecharFoto()},'image/jpeg',.72);
+};
+$('#fotoCancel').onclick=fecharFoto;
 
 /* ---------- salvar na galeria (pasta Downloads) ---------- */
 $('#bGal').onclick=async()=>{
@@ -367,13 +406,27 @@ $('#bGal').onclick=async()=>{
 };
 
 /* ---------- leitura de código de barras / QR ---------- */
+// O QR da etiqueta guarda mais que o número, em texto do tipo {"id":"48734571796","t":"lm"}: aqui fica só o número.
+function normId(v){
+ v=String(v||'').trim();
+ if(v[0]==='{')try{const o=JSON.parse(v),k=o.id??o.ID??o.shipment_id??Object.values(o).find(x=>/^\w{4,}$/.test(String(x)));if(k!=null)return String(k).trim()}catch(e){}
+ return v;
+}
+const listaIds=()=>$('#pid').value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
+// junta um ID novo aos já lidos, separados por vírgula; ignora o que já está no campo
+function addIds(valores){
+ const L=listaIds(),novo=valores.map(normId).find(x=>x&&!L.includes(x));
+ if(!novo)return null;
+ L.push(novo);$('#pid').value=L.join(', ');update();
+ $('#pidMsg').textContent=`✔ ${novo} lido · ${L.length} pacote${L.length>1?'s':''}. Toque em Ler para o próximo.`;
+ return novo;
+}
 async function lerCodigo(file){
  const m=$('#pidMsg');
  if(!('BarcodeDetector' in window)){m.textContent='Este navegador não lê códigos. Digite o ID.';return}
- m.textContent='Lendo código…';
  try{const r=await new BarcodeDetector().detect(await createImageBitmap(file));
-  if(r.length){const v=r.map(x=>x.rawValue).sort((a,b)=>b.length-a.length)[0];$('#pid').value=v;m.textContent='Código lido ✔ Confira o ID.';update()}
-  else m.textContent='Não consegui ler o código. Tente outra foto mais de perto ou digite.';
+  if(!r.length)m.textContent='Não consegui ler o código. Tente outra foto mais de perto ou digite.';
+  else if(!addIds(r.map(x=>x.rawValue)))m.textContent='Esse código já está no campo.';
  }catch(e){m.textContent='Não consegui ler o código. Digite o ID.'}
 }
 /* leitura ao vivo: abre a câmera e preenche sozinho ao achar o código (como no ODK) */
@@ -393,8 +446,9 @@ async function abrirScan(){
  const loop=async()=>{
   if(!scStream)return;
   try{if(v.readyState>=2){const r=await scDet.detect(v);
-   if(r.length){$('#pid').value=r.map(x=>x.rawValue).sort((a,b)=>b.length-a.length)[0];$('#pidMsg').textContent='Código lido ✔ Confira o ID.';
-    try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}fecharScan();update();return}}}catch(e){}
+   if(r.length){
+    if(addIds(r.map(x=>x.rawValue))){try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}fecharScan();return}
+    $('#scanTxt').textContent=`Já lido: ${normId(r[0].rawValue)} · aponte para outro código`;}}}catch(e){}
   if(Date.now()-t0>12000)$('#scanTxt').textContent='Ainda não leu? Aproxime, use a lanterna ou toque em Tirar foto.';
   scTimer=setTimeout(loop,180);
  };
@@ -479,14 +533,14 @@ $('#bNova').onclick=()=>novaEntrega(true);
 
 /* ---------- configurações ---------- */
 $('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
-function abrirCfg(){$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
+function abrirCfg(){$('#cDias').value=cfg.diasLista;$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
 $('#bCfg').onclick=abrirCfg;
 $('#cClose').onclick=()=>$('#cfgBox').hidden=true;
 $('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
 $('#cSave').onclick=()=>{
- cfg={chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
+ cfg={diasLista:Math.min(90,Math.max(1,parseInt($('#cDias').value,10)||10)),chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
   locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
- LS.set('cfg',cfg);DB.set('chave',cfg.chave).catch(()=>{});$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
+ LS.set('cfg',cfg);DB.set('chave',cfg.chave).catch(()=>{});limparLista().then(renderLista);$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
 };
 $('#cTest').onclick=async()=>{
  const m=$('#cTestMsg'),k=$('#cKey').value.trim();
@@ -549,9 +603,12 @@ async function sincronizar(){
 }
 addEventListener('online',()=>sincronizar());
 setInterval(sincronizar,60000);
+// tira da lista o que já está no Drive há mais de X dias (o que ainda não subiu nunca sai sozinho)
+async function limparLista(){try{const lim=Date.now()-(cfg.diasLista||10)*864e5;for(const o of await DB.all()||[])if(o.enviadoServidor&&o.criado<lim)await DB.del(o.id)}catch(e){}}
 async function renderLista(){
  let L=[];try{L=await DB.all()||[]}catch(e){}
  L.sort((a,b)=>b.salvoEm-a.salvoEm);
+ $('#qDias').textContent=`Os itens já no Drive saem desta lista ${cfg.diasLista||10} dias depois da entrega (muda em ⚙️). A planilha e as pastas continuam com tudo.`;
  const fila=L.filter(o=>!o.enviadoServidor).length,pend=L.filter(o=>o.status==='pendente').length;
  $('#qCount').textContent=L.length?`${L.length} · ${fila?fila+' na fila':'tudo no Drive'}${pend?` · ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}`:''}`:'0';
  if(pend&&navigator.onLine)$('#sendSt').textContent=`📶 Com internet: ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}. Toque em 💬 Reenviar na lista.`;$('#qEmpty').hidden=!!L.length;
@@ -588,7 +645,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
  if(ok)update();else setNow();
  if(!ok||st.lat==null)gps();
  net();pronto=true;salvarRascunho();DB.set('chave',cfg.chave||'').catch(()=>{});
- try{const lim=Date.now()-30*864e5;for(const o of await DB.all()||[])if(o.enviadoServidor&&o.criado<lim)await DB.del(o.id)}catch(e){}
+ await limparLista();
  renderLista();sincronizar();
  if(ok&&temDados())$('#sendSt').textContent='✔ Rascunho recuperado';
 })();
