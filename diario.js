@@ -1,0 +1,272 @@
+// DIÁRIO DE ROTA — aba separada das entregas. Fica todo neste arquivo para não mexer no que já funciona.
+// Versão de teste: salva no celular; a subida para a planilha/Drive entra na próxima etapa.
+(()=>{
+const $=s=>document.querySelector(s);
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null));return e};
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:null};
+const fmt=(n,c=1)=>n==null||!isFinite(n)?'—':n.toLocaleString('pt-BR',{minimumFractionDigits:c,maximumFractionDigits:c});
+const brl=n=>n==null?'—':'R$ '+fmt(n,2);
+const pad=n=>String(n).padStart(2,'0');
+const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const agora=()=>{const d=new Date();return`${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const LSg=(k,d)=>{try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const LSs=(k,v)=>{try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}};
+
+/* ---------- ajustes do diário (bases, estado, manutenção) ---------- */
+const MANUT_PADRAO=[['Óleo do motor',5000],['Filtro de óleo',10000],['Filtro de ar',10000],['Filtro de combustível',20000],['Aditivo (arrefecimento)',40000],['Correia dentada',50000],['Rodízio dos pneus',10000],['Troca dos pneus',40000]];
+let cfg=Object.assign({uf:'SP',bases:[{nome:'Mercado Livre',lat:null,lng:null}],manut:MANUT_PADRAO.map(([tipo,int])=>({tipo,int,ult:null}))},LSg('diacfg',{}));
+const salvarCfg=()=>LSs('diacfg',cfg);
+const geoCache=LSg('geocache',{});
+
+/* ---------- estado do dia ---------- */
+const novoDia=()=>({id:Math.random().toString(36).slice(2,12),data:hoje(),horaSaida:agora(),partida:null,kmIni:'',fotoIni:null,cidades:[],rota:null,
+ abast:[],ped:[],manut:[],kmFim:'',fotoFim:null,horaCheg:'',paradas:'',pacotes:'',obs:''});
+let D=novoDia(),tSalvar=null,fechados=[];
+const salvar=()=>{clearTimeout(tSalvar);tSalvar=setTimeout(()=>DB.set('diario_atual',D).catch(()=>{}),300)};
+
+/* ---------- tela ---------- */
+const css=`
+#dia{max-width:560px;margin:0 auto;padding:0 14px 150px}
+#dia .row{display:flex;gap:8px}#dia .row>*{flex:1}
+#dia .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+#dia .chips button{min-height:44px;font-size:14px;font-weight:700;background:var(--bg)}
+#dia .chips button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
+#dia .it{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+#dia .it input,#dia .it select{min-height:44px;padding:8px}
+#dia .mini{flex:0 0 auto;min-height:44px;padding:0 10px;font-size:13px}
+#dia .th{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;border:1.5px solid var(--ink)}
+#dia .add{width:100%;margin-top:8px;border-style:dashed}
+#dia .res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;background:var(--pn);border-radius:12px;padding:12px 14px;margin-top:10px;font-variant-numeric:tabular-nums}
+#dia .res b{text-align:right;white-space:nowrap}
+#dMapa{height:260px;border-radius:12px;margin-top:10px;border:1.5px solid var(--ln)}
+#dia .ok{color:var(--ok)}#dia .er{color:var(--er)}
+#dia details{margin-top:22px}#dia summary{font-weight:800;cursor:pointer;padding:10px 0}
+#dia .leg{font-size:14px;margin:8px 0 0;padding:0;list-style:none}#dia .leg li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--ln)}
+#diaFoot{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1.5px solid var(--ln);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+#diaFoot .wrap{max-width:560px;margin:0 auto;padding:0 14px}
+#dFechar{width:100%;min-height:56px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:18px;border:0}
+body:not(.dia) #dia,body:not(.dia) #diaFoot{display:none}`;
+document.head.append(el('style',{},css));
+
+const sec=(titulo,...k)=>el('section',{},el('h2',{},titulo),...k);
+const campo=(rot,inp)=>el('div',{},el('label',{className:'f'},rot),inp);
+const inpNum=(id,ph='')=>el('input',{id,type:'number',inputMode:'decimal',step:'any',placeholder:ph});
+const btnFoto=(id)=>el('button',{type:'button',className:'mini',id},'📷 Foto');
+
+const raiz=el('div',{id:'dia'},
+ sec('Saída',
+  el('div',{className:'row'},campo('Data',el('input',{id:'dData',type:'date'})),campo('Hora de saída',el('input',{id:'dHoraS',type:'time'}))),
+  el('label',{className:'f'},'Ponto de partida'),el('div',{className:'chips',id:'dPartida'}),el('p',{className:'hint',id:'dPartMsg'}),
+  el('label',{className:'f'},'Km inicial (painel)'),el('div',{className:'row'},inpNum('dKmIni','ex.: 85230'),btnFoto('dFotoIniB')),el('div',{id:'dFotoIni'})),
+ sec('Rota do dia',
+  el('label',{className:'f'},'Cidades ou distritos, na ordem'),
+  el('div',{className:'row'},el('input',{id:'dCid',placeholder:'ex.: Álvares Machado',autocomplete:'off'}),el('button',{type:'button',className:'mini',id:'dCidAdd'},'+ Adicionar')),
+  el('div',{id:'dCids'}),
+  el('button',{type:'button',className:'add',id:'dCalc'},'🗺️ Calcular rota (ida e volta)'),
+  el('p',{className:'hint',id:'dRotaMsg'},'O cálculo precisa de internet. A volta é sempre para o ponto de partida.'),
+  el('div',{id:'dRota'})),
+ sec('Durante o dia',
+  el('label',{className:'f'},'⛽ Abastecimentos'),el('div',{id:'dAbast'}),el('button',{type:'button',className:'add',id:'dAbastAdd'},'+ Abastecimento'),
+  el('label',{className:'f'},'🛣️ Pedágios'),el('div',{id:'dPed'}),el('button',{type:'button',className:'add',id:'dPedAdd'},'+ Pedágio'),
+  el('label',{className:'f'},'🔧 Manutenções feitas hoje'),el('div',{id:'dManut'}),el('button',{type:'button',className:'add',id:'dManutAdd'},'+ Manutenção')),
+ sec('Chegada',
+  el('div',{className:'row'},campo('Km final (painel)',inpNum('dKmFim','ex.: 85410')),campo('Hora de chegada',el('input',{id:'dHoraC',type:'time'}))),
+  el('div',{className:'row'},btnFoto('dFotoFimB'),el('div',{id:'dFotoFim'})),
+  el('div',{className:'row'},campo('Paradas',el('input',{id:'dParadas',type:'number',inputMode:'numeric'})),campo('Pacotes',el('input',{id:'dPacotes',type:'number',inputMode:'numeric'}))),
+  campo('Observação',el('textarea',{id:'dObs',rows:2}))),
+ sec('Resumo do dia',el('div',{className:'res',id:'dRes'})),
+ sec('Manutenção do carro',el('div',{id:'dLemb'})),
+ el('details',{id:'dAjustes'},el('summary',{},'⚙️ Ajustes do diário'),el('div',{id:'dAjCorpo'})),
+ sec('Dias fechados',el('div',{id:'dLista'}),el('p',{className:'hint'},'Versão de teste: os dias ficam salvos no celular. O envio para a planilha e o Drive entra na próxima etapa.')));
+const pe=$('footer');pe.after(raiz);
+raiz.after(el('div',{id:'diaFoot'},el('div',{className:'wrap'},el('p',{id:'dFechSt',style:'font-size:13px;text-align:center;margin:0 0 6px;color:var(--mu)'}),el('button',{type:'button',id:'dFechar'},'Fechar o dia'))));
+
+/* ---------- campos simples ---------- */
+const LIGA=[['dData','data'],['dHoraS','horaSaida'],['dKmIni','kmIni'],['dKmFim','kmFim'],['dHoraC','horaCheg'],['dParadas','paradas'],['dPacotes','pacotes'],['dObs','obs']];
+function preencher(){LIGA.forEach(([id,k])=>$('#'+id).value=D[k]??'')}
+LIGA.forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{D[k]=e.target.value;if(k==='kmFim'&&D.kmFim&&!D.horaCheg){D.horaCheg=agora();$('#dHoraC').value=D.horaCheg}salvar();resumo()}));
+
+/* ---------- fotos (usa a câmera do app) ---------- */
+const foto=(titulo,cb)=>window.App&&App.capturarFoto?App.capturarFoto(titulo,cb):null;
+function thumb(b,aoRemover){if(!b)return null;const u=URL.createObjectURL(b);return el('span',{style:'position:relative;display:inline-flex'},el('img',{className:'th',src:u,alt:'foto'}),
+ el('button',{type:'button',className:'mini',style:'min-height:32px;margin-left:4px',onclick:aoRemover},'✕'))}
+function fotosPainel(){$('#dFotoIni').replaceChildren(thumb(D.fotoIni,()=>{D.fotoIni=null;salvar();fotosPainel()})||'');
+ $('#dFotoFim').replaceChildren(thumb(D.fotoFim,()=>{D.fotoFim=null;salvar();fotosPainel()})||'')}
+$('#dFotoIniB').onclick=()=>foto('Painel · km inicial',b=>{D.fotoIni=b;salvar();fotosPainel()});
+$('#dFotoFimB').onclick=()=>foto('Painel · km final',b=>{D.fotoFim=b;salvar();fotosPainel()});
+
+/* ---------- ponto de partida ---------- */
+function partida(){
+ const box=$('#dPartida');box.innerHTML='';
+ cfg.bases.forEach(bs=>box.append(el('button',{type:'button','aria-pressed':D.partida?.tipo==='base'&&D.partida.nome===bs.nome,onclick:()=>{
+  if(bs.lat==null){$('#dPartMsg').textContent=`A base "${bs.nome}" ainda não tem localização: salve em ⚙️ Ajustes do diário, estando lá.`;return}
+  D.partida={tipo:'base',nome:bs.nome,lat:bs.lat,lng:bs.lng};D.rota=null;$('#dPartMsg').textContent='';salvar();partida();rotaTela()}},bs.nome)));
+ box.append(el('button',{type:'button','aria-pressed':D.partida?.tipo==='gps',onclick:()=>{
+  $('#dPartMsg').textContent='Buscando sua posição…';
+  navigator.geolocation.getCurrentPosition(p=>{D.partida={tipo:'gps',nome:'Onde estou',lat:p.coords.latitude,lng:p.coords.longitude};D.rota=null;
+   $('#dPartMsg').textContent=`📍 ${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (±${Math.round(p.coords.accuracy)} m)`;salvar();partida();rotaTela()},
+   ()=>{$('#dPartMsg').textContent='Não consegui a localização. Verifique a permissão e o GPS.'},{enableHighAccuracy:true,timeout:20000})}},'📍 Onde estou'));
+}
+
+/* ---------- rota ---------- */
+function cidades(){
+ const box=$('#dCids');box.innerHTML='';
+ D.cidades.forEach((c,i)=>box.append(el('div',{className:'it'},el('b',{style:'flex:none;width:24px'},String(i+1)),el('span',{style:'flex:1'},c),
+  el('button',{type:'button',className:'mini',disabled:i===0,onclick:()=>{[D.cidades[i-1],D.cidades[i]]=[D.cidades[i],D.cidades[i-1]];D.rota=null;salvar();cidades();rotaTela()}},'↑'),
+  el('button',{type:'button',className:'mini',onclick:()=>{D.cidades.splice(i,1);D.rota=null;salvar();cidades();rotaTela()}},'✕'))));
+}
+function addCidade(){const v=$('#dCid').value.trim();if(!v)return;D.cidades.push(v);$('#dCid').value='';D.rota=null;salvar();cidades();rotaTela();$('#dCid').focus()}
+$('#dCidAdd').onclick=addCidade;$('#dCid').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addCidade()}});
+
+async function geocode(nome){
+ const q=/,/.test(nome)?nome:`${nome}, ${cfg.uf}`;
+ if(geoCache[q])return geoCache[q];
+ const r=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(q)}`)).json();
+ if(!r[0])throw new Error(`Não encontrei "${nome}". Tente "Distrito, Cidade".`);
+ geoCache[q]={lat:+r[0].lat,lng:+r[0].lon};LSs('geocache',geoCache);await sleep(1100);   // o serviço gratuito pede 1 busca por segundo
+ return geoCache[q];
+}
+$('#dCalc').onclick=async()=>{
+ const m=$('#dRotaMsg');
+ if(!D.partida)return m.textContent='⚠ Escolha o ponto de partida primeiro.';
+ if(!D.cidades.length)return m.textContent='⚠ Adicione pelo menos uma cidade.';
+ if(!navigator.onLine)return m.textContent='⚠ Sem internet: o cálculo da rota precisa de conexão.';
+ try{
+  m.textContent='Procurando as cidades…';
+  const pts=[{nome:D.partida.nome,lat:D.partida.lat,lng:D.partida.lng}];
+  for(const c of D.cidades)pts.push({nome:c,...await geocode(c)});
+  pts.push({...pts[0]});
+  m.textContent='Calculando o trajeto…';
+  const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson`)).json();
+  if(j.code!=='Ok'||!j.routes?.[0])throw new Error('O serviço de rotas não respondeu. Tente de novo em instantes.');
+  const R=j.routes[0];
+  D.rota={km:R.distance/1000,min:R.duration/60,trechos:R.legs.map((l,i)=>({de:pts[i].nome,para:pts[i+1].nome,km:l.distance/1000})),
+   geo:R.geometry.coordinates.map(([x,y])=>[y,x]),pontos:pts.slice(0,-1)};
+  m.textContent='✔ Rota calculada.';salvar();rotaTela();
+ }catch(e){m.textContent='⚠ '+(e instanceof TypeError?'Sem resposta do serviço de mapas. Confira a internet.':e.message)}
+};
+let mapa=null;
+const leaflet=()=>window.L?Promise.resolve():new Promise((ok,er)=>{
+ document.head.append(el('link',{rel:'stylesheet',href:'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'}));
+ document.head.append(el('script',{src:'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',onload:ok,onerror:er}));});
+async function rotaTela(){
+ const box=$('#dRota');box.innerHTML='';if(mapa){mapa.remove();mapa=null}
+ const r=D.rota;if(!r){resumo();return}
+ const gm='https://www.google.com/maps/dir/'+[...r.pontos,r.pontos[0]].map(p=>`${p.lat},${p.lng}`).join('/');
+ box.append(el('p',{style:'font-size:22px;font-weight:800;margin:10px 0 0'},`${fmt(r.km)} km ida e volta`),
+  el('p',{className:'hint'},`~${Math.floor(r.min/60)} h ${Math.round(r.min%60)} min dirigindo · `,el('a',{href:gm,target:'_blank',rel:'noopener'},'Abrir no Google Maps')),
+  el('ul',{className:'leg'},...r.trechos.map(t=>el('li',{},el('span',{},`${t.de} → ${t.para}`),el('b',{},`${fmt(t.km)} km`)))),
+  el('div',{id:'dMapa'}));
+ resumo();
+ try{await leaflet();if(!document.getElementById('dMapa'))return;
+  mapa=L.map('dMapa',{zoomControl:true,attributionControl:true});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(mapa);
+  const linha=L.polyline(r.geo,{color:'#d9480f',weight:5}).addTo(mapa);
+  r.pontos.forEach((p,i)=>L.circleMarker([p.lat,p.lng],{radius:8,color:'#14202b',fillColor:i?'#ffffff':'#d9480f',fillOpacity:1,weight:3}).addTo(mapa).bindTooltip(i?`${i}. ${p.nome}`:p.nome,{permanent:true,direction:'top',offset:[0,-8]}));
+  mapa.fitBounds(linha.getBounds(),{padding:[24,24]});
+ }catch(e){const m=document.getElementById('dMapa');if(m)m.replaceChildren(el('p',{className:'hint',style:'padding:12px'},'Mapa indisponível agora (sem internet). Os km acima continuam valendo.'))}
+}
+
+/* ---------- listas: abastecimento, pedágio, manutenção ---------- */
+function lista(boxId,arr,campos,tituloFoto){
+ const box=$('#'+boxId);box.innerHTML='';
+ arr.forEach((it,i)=>{
+  const linha=el('div',{className:'it'});
+  campos.forEach(c=>{
+   const inp=c.opcoes?el('select',{},...c.opcoes().map(o=>el('option',{value:o,selected:it[c.k]===o},o))):el('input',{type:'number',inputMode:'decimal',step:'any',placeholder:c.ph,value:it[c.k]??''});
+   inp.style.flex=c.flex||'1';inp.setAttribute('aria-label',c.ph||c.k);
+   inp.addEventListener(c.opcoes?'change':'input',()=>{it[c.k]=inp.value;if(boxId==='dManut')atualizaUltima(it);salvar();resumo()});
+   linha.append(inp);
+  });
+  linha.append(it.foto?thumb(it.foto,()=>{it.foto=null;salvar();lista(boxId,arr,campos,tituloFoto)}):el('button',{type:'button',className:'mini',onclick:()=>foto(tituloFoto,b=>{it.foto=b;salvar();lista(boxId,arr,campos,tituloFoto)})},'📷'),
+   el('button',{type:'button',className:'mini',onclick:()=>{arr.splice(i,1);salvar();lista(boxId,arr,campos,tituloFoto);resumo()}},'🗑'));
+  box.append(linha);
+ });
+}
+const C_ABAST=[{k:'litros',ph:'Litros'},{k:'valor',ph:'R$'}],C_PED=[{k:'valor',ph:'R$ do pedágio'}],
+ C_MANUT=[{k:'tipo',opcoes:()=>[...cfg.manut.map(m=>m.tipo),'Outro'],flex:'2'},{k:'km',ph:'Km'},{k:'valor',ph:'R$'}];
+const listas=()=>{lista('dAbast',D.abast,C_ABAST,'Cupom do abastecimento');lista('dPed',D.ped,C_PED,'Comprovante do pedágio');lista('dManut',D.manut,C_MANUT,'Nota da manutenção')};
+$('#dAbastAdd').onclick=()=>{D.abast.push({litros:'',valor:'',foto:null});salvar();listas()};
+$('#dPedAdd').onclick=()=>{D.ped.push({valor:'',foto:null});salvar();listas()};
+$('#dManutAdd').onclick=()=>{D.manut.push({tipo:cfg.manut[0]?.tipo||'Outro',km:D.kmFim||D.kmIni||'',valor:'',foto:null});salvar();listas();D.manut.forEach(atualizaUltima)};
+// registrar a manutenção zera o lembrete daquele item
+function atualizaUltima(it){const m=cfg.manut.find(x=>x.tipo===it.tipo),k=num(it.km);if(m&&k!=null&&(m.ult==null||k>m.ult)){m.ult=k;salvarCfg();lembretes()}}
+
+/* ---------- cálculos ---------- */
+const soma=(a,k)=>a.reduce((s,x)=>s+(num(x[k])||0),0);
+function odometro(){return Math.max(0,...[D.kmFim,D.kmIni].map(num).filter(x=>x!=null),...fechados.map(f=>num(f.kmFim)||0),...D.manut.map(m=>num(m.km)||0))||null}
+async function resumo(){
+ const ini=num(D.kmIni),fim=num(D.kmFim),rod=ini!=null&&fim!=null&&fim>=ini?fim-ini:null;
+ const lit=soma(D.abast,'litros'),comb=soma(D.abast,'valor'),ped=soma(D.ped,'valor'),man=soma(D.manut,'valor');
+ let avisos=0;try{avisos=(await DB.all()||[]).filter(o=>{const d=new Date(o.criado);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`===D.data}).length}catch(e){}
+ const linhas=[['Km rodados (painel)',rod==null?'informe km inicial e final':`${fmt(rod)} km`],
+  ['Km da rota planejada',D.rota?`${fmt(D.rota.km)} km`:'calcule a rota'],
+  ['Diferença (painel − rota)',rod!=null&&D.rota?`${rod-D.rota.km>=0?'+':''}${fmt(rod-D.rota.km)} km`:'—'],
+  ['Combustível',lit?`${fmt(lit,2)} L · ${brl(comb)}`:'—'],['Pedágios',ped?brl(ped):'—'],['Manutenções',man?brl(man):'—'],
+  ['Total gasto',brl(comb+ped+man)],['Custo por km (combustível + pedágio)',rod?brl((comb+ped)/rod):'—'],
+  ['Km por litro (aprox.)',rod&&lit?fmt(rod/lit):'—'],['Paradas · pacotes',`${D.paradas||'—'} · ${D.pacotes||'—'}`],['Avisos de cliente ausente neste dia',String(avisos)]];
+ $('#dRes').replaceChildren(...linhas.flatMap(([a,b])=>[el('span',{},a),el('b',{},b)]));
+ lembretes();
+}
+function lembretes(){
+ const odo=odometro(),box=$('#dLemb');box.innerHTML='';
+ box.append(el('p',{className:'hint'},odo?`Hodômetro mais recente: ${fmt(odo,0)} km`:'Informe o km do painel para calcular os lembretes.'));
+ cfg.manut.forEach(m=>{
+  let txt,cls='';
+  if(m.ult==null)txt='informe o km da última troca em ⚙️ Ajustes';
+  else if(odo==null)txt=`próxima aos ${fmt(m.ult+m.int,0)} km`;
+  else{const f=m.ult+m.int-odo;txt=f<0?`⚠ vencida há ${fmt(-f,0)} km`:`faltam ${fmt(f,0)} km`;cls=f<0?'er':f<=500?'er':'ok'}
+  box.append(el('div',{className:'it'},el('span',{style:'flex:1'},m.tipo),el('b',{className:cls},txt)));
+ });
+}
+
+/* ---------- ajustes do diário ---------- */
+function ajustes(){
+ const c=$('#dAjCorpo');c.innerHTML='';
+ c.append(el('label',{className:'f'},'Estado padrão das cidades'),el('input',{value:cfg.uf,maxLength:2,style:'width:90px',oninput:e=>{cfg.uf=e.target.value.toUpperCase();salvarCfg()}}),
+  el('label',{className:'f'},'Bases (ponto de partida salvo)'));
+ cfg.bases.forEach((b,i)=>c.append(el('div',{className:'it'},
+  el('input',{value:b.nome,style:'flex:1',oninput:e=>{b.nome=e.target.value;salvarCfg();partida()}}),
+  el('button',{type:'button',className:'mini',onclick:()=>{navigator.geolocation.getCurrentPosition(p=>{b.lat=p.coords.latitude;b.lng=p.coords.longitude;salvarCfg();ajustes();partida()},()=>alertar('Não consegui a localização.'),{enableHighAccuracy:true,timeout:20000})}},b.lat==null?'📍 Salvar aqui':'📍 Atualizar'),
+  el('button',{type:'button',className:'mini',onclick:()=>{cfg.bases.splice(i,1);salvarCfg();ajustes();partida()}},'🗑'))),
+  el('p',{className:'hint'},'Para salvar a localização de uma base, toque em "📍 Salvar aqui" estando nela.'));
+ c.append(el('button',{type:'button',className:'add',onclick:()=>{cfg.bases.push({nome:'Nova base',lat:null,lng:null});salvarCfg();ajustes();partida()}},'+ Base'),
+  el('label',{className:'f'},'Manutenção: a cada quantos km · km da última troca'));
+ cfg.manut.forEach((m,i)=>c.append(el('div',{className:'it'},
+  el('input',{value:m.tipo,style:'flex:2',oninput:e=>{m.tipo=e.target.value;salvarCfg();lembretes()}}),
+  el('input',{type:'number',inputMode:'numeric',value:m.int,style:'flex:1','aria-label':'a cada km',oninput:e=>{m.int=num(e.target.value)||0;salvarCfg();lembretes()}}),
+  el('input',{type:'number',inputMode:'numeric',value:m.ult??'',placeholder:'última',style:'flex:1','aria-label':'km da última troca',oninput:e=>{m.ult=num(e.target.value);salvarCfg();lembretes()}}),
+  el('button',{type:'button',className:'mini',onclick:()=>{cfg.manut.splice(i,1);salvarCfg();ajustes();lembretes()}},'🗑'))));
+ c.append(el('button',{type:'button',className:'add',onclick:()=>{cfg.manut.push({tipo:'Novo item',int:10000,ult:null});salvarCfg();ajustes();lembretes()}},'+ Item de manutenção'),
+  el('p',{className:'hint'},'Intervalos sugeridos: ajuste pelo manual do seu carro.'));
+}
+const alertar=t=>{$('#dFechSt').textContent=t};
+
+/* ---------- fechar o dia ---------- */
+function listaFechados(){
+ const box=$('#dLista');box.innerHTML='';
+ if(!fechados.length){box.append(el('p',{className:'hint'},'Nenhum dia fechado ainda.'));return}
+ fechados.slice().reverse().slice(0,30).forEach(f=>{
+  const ini=num(f.kmIni),fim=num(f.kmFim),rod=ini!=null&&fim!=null?fim-ini:null,g=soma(f.abast,'valor')+soma(f.ped,'valor')+soma(f.manut,'valor');
+  const [a,mes,d]=f.data.split('-');
+  box.append(el('div',{className:'it'},el('div',{style:'flex:1'},el('b',{},`${d}/${mes}/${a} · ${f.horaSaida||''}–${f.horaCheg||''}`),
+   el('small',{style:'display:block;color:var(--mu)'},[rod!=null?`${fmt(rod)} km rodados`:null,f.rota?`rota ${fmt(f.rota.km)} km`:null,`gastos ${brl(g)}`,f.cidades.join(' → ')].filter(Boolean).join(' · '))),
+   el('span',{className:'pill'},'⏳ no celular')));
+ });
+}
+let confirmar=false;
+$('#dFechar').onclick=async()=>{
+ if(!confirmar){confirmar=true;alertar(!D.kmFim?'⚠ Falta o km final. Toque de novo para fechar mesmo assim.':'Toque de novo para confirmar o fechamento do dia.');setTimeout(()=>{confirmar=false},5000);return}
+ confirmar=false;fechados.push(D);
+ try{await DB.set('diarios',fechados)}catch(e){}
+ const data=D.data;D=novoDia();await DB.set('diario_atual',D).catch(()=>{});
+ tudo();alertar(`✔ Dia ${data.split('-').reverse().join('/')} fechado e salvo no celular. Para uma nova saída hoje, é só preencher de novo.`);scrollTo({top:0});
+};
+
+function tudo(){preencher();partida();cidades();fotosPainel();listas();rotaTela();ajustes();listaFechados();resumo()}
+(async()=>{
+ try{fechados=await DB.get('diarios')||[];const a=await DB.get('diario_atual');if(a)D=a}catch(e){}
+ tudo();
+})();
+})();

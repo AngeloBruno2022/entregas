@@ -56,14 +56,21 @@ header button{background:transparent;color:var(--bg);border-color:color-mix(in s
 </style>
 <header><div class="wrap">
  <h1>Aviso de<br>entrega</h1>
- <label class="par" for="parada">#<input id="parada" type="number" inputmode="numeric" min="1" aria-label="Número da parada"><button id="bParLimpa" type="button" aria-label="Limpar número da parada">✕</button></label>
+ <label class="par ent" for="parada">#<input id="parada" type="number" inputmode="numeric" min="1" aria-label="Número da parada"><button id="bParLimpa" type="button" aria-label="Limpar número da parada">✕</button></label>
  <button id="bCfg" aria-label="Configurações"><svg class="i"><use href="#g"/></svg></button>
 </div></header>
+<style>
+.tabs{display:flex;gap:6px;max-width:560px;margin:10px auto 0;padding:0 14px}
+.tabs button{flex:1;min-height:44px;font-weight:800}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.dia .ent{display:none!important}
+</style>
+<nav class="tabs" aria-label="Abas"><button type="button" id="tabEnt" aria-pressed="true">📦 Entregas</button><button type="button" id="tabDia" aria-pressed="false">🚗 Diário de rota</button></nav>
 <style>
 .net{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:8px 0 0}
 .net b{font-weight:700}.net .on{color:var(--ok)}.net .off{color:var(--er)}
 </style>
-<div class="wrap">
+<div class="ent wrap">
  <div class="net"><b id="netSt">…</b><span id="syncSt"></span><span id="swSt" style="color:var(--mu)"></span></div>
  <p class="proto">Cada ocorrência fica salva no celular e sobe sozinha para o Drive quando houver internet.</p>
 </div>
@@ -76,7 +83,7 @@ header button{background:transparent;color:var(--bg);border-color:color-mix(in s
 .st button{min-height:44px;padding:0 10px;background:var(--bg)}
 .st a{color:var(--ac);font-weight:600;font-size:14px}
 </style>
-<div class="wrap strip">
+<div class="ent wrap strip">
  <div class="st"><svg class="i"><use href="#pin"/></svg><span><b id="gpsTxt">Buscando GPS…</b><small id="gpsSub">a posição é registrada ao abrir</small></span><button id="bGps" aria-label="Atualizar GPS"><svg class="i"><use href="#rf"/></svg></button></div>
  <div class="st"><svg class="i"><use href="#clk"/></svg><span><b id="dtTxt">—</b><small>data e hora ao abrir</small></span><button id="bDt" aria-label="Atualizar data e hora"><svg class="i"><use href="#rf"/></svg></button></div>
 </div>
@@ -89,7 +96,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 .row>*{flex:1}.row>.sm{flex:0 0 32%}
 .err{color:var(--er);font-size:13px;margin:5px 0 0;min-height:0}
 </style>
-<div class="wrap">
+<div class="ent wrap">
 <section>
  <h2>Cliente</h2>
  <label class="f" for="nome">Nome <span style="font-weight:400;color:var(--mu)">(opcional)</span></label>
@@ -185,7 +192,7 @@ footer .wrap{display:flex;gap:8px}
 #bNova{flex:0 0 auto;min-height:56px}
 #sendSt{font-size:13px;text-align:center;margin:0 0 6px;color:var(--mu)}
 </style>
-<footer><div class="wrap" style="display:block">
+<footer class="ent"><div class="wrap" style="display:block">
  <p id="sendSt">Informe o WhatsApp do cliente.</p>
  <div style="display:flex;gap:8px"><a id="send" class="off" href="#" rel="noopener">Enviar no WhatsApp</a><button id="bNova">Nova entrega</button></div>
 </div></footer>
@@ -351,7 +358,7 @@ function renderMedia(){
   const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';inp.hidden=true;
   inp.onchange=async()=>{const file=inp.files[0];if(!file)return;colocarFoto(i,await compress(file))};   // plano B: câmera do celular
   inp.onclick=e=>e.stopPropagation();
-  s.onclick=()=>abrirFoto(i,inp);
+  s.onclick=()=>{ftCb=null;abrirFoto(i,inp)};
   s.append(inp);box.append(s);
  });
  const v=st.video,s=document.createElement('div');s.className='slot vid'+(v?' has':'');s.tabIndex=0;s.setAttribute('role','button');
@@ -372,13 +379,17 @@ function colocarFoto(i,b){
 }
 let ftStream=null,ftSlot=0;
 function fecharFoto(){if(ftStream)ftStream.getTracks().forEach(t=>t.stop());ftStream=null;$('#foto').hidden=true}
-async function abrirFoto(i,inp){
+let ftCb=null;   // quando o diário pede uma foto, ela vai para cá em vez de um quadro das entregas
+function fotoArquivo(cb){const x=document.createElement('input');x.type='file';x.accept='image/*';x.capture='environment';x.onchange=async()=>{if(x.files[0])cb(await compress(x.files[0]))};x.click()}
+function capturarFoto(titulo,cb){ftCb=cb;abrirFoto(-1,null,titulo)}
+async function abrirFoto(i,inp,titulo){
  ftSlot=i;
- if(!navigator.mediaDevices?.getUserMedia)return inp.click();
+ const plano=()=>inp?inp.click():fotoArquivo(ftCb);
+ if(!navigator.mediaDevices?.getUserMedia)return plano();
  try{ftStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
- catch(e){return inp.click()}
+ catch(e){return plano()}
  const v=$('#fotoV');v.srcObject=ftStream;$('#foto').hidden=false;v.play().catch(()=>{});
- $('#fotoTxt').textContent=`Foto ${i+1} · ${SLOTS[i]}`;
+ $('#fotoTxt').textContent=titulo||`Foto ${i+1} · ${SLOTS[i]}`;
  const tr=ftStream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};let luz=false;
  $('#fotoLuz').hidden=!cap.torch;$('#fotoLuz').textContent='Lanterna';
  $('#fotoLuz').onclick=()=>{luz=!luz;tr.applyConstraints({advanced:[{torch:luz}]}).catch(()=>{});$('#fotoLuz').textContent=luz?'Apagar lanterna':'Lanterna'};
@@ -388,9 +399,14 @@ $('#fotoBtn').onclick=()=>{
  const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');
  c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
- c.toBlob(b=>{if(b)colocarFoto(ftSlot,b);fecharFoto()},'image/jpeg',.72);
+ c.toBlob(b=>{if(b){if(ftCb){const f=ftCb;ftCb=null;f(b)}else colocarFoto(ftSlot,b)}fecharFoto()},'image/jpeg',.72);
 };
 $('#fotoCancel').onclick=fecharFoto;
+
+window.App={capturarFoto,compress};
+function aba(d){document.body.classList.toggle('dia',d);$('#tabEnt').setAttribute('aria-pressed',!d);$('#tabDia').setAttribute('aria-pressed',d);LS.set('aba',d?'dia':'ent');scrollTo({top:0})}
+$('#tabEnt').onclick=()=>aba(false);$('#tabDia').onclick=()=>aba(true);
+if(LS.get('aba','ent')==='dia')aba(true);
 
 /* ---------- salvar na galeria (pasta Downloads) ---------- */
 $('#bGal').onclick=async()=>{
@@ -651,5 +667,6 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 })();
 }
 </script>
+<script src="diario.js"></script>
 </body>
 </html>
