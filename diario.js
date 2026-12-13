@@ -15,9 +15,9 @@ const LSs=(k,v)=>{try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}
 
 /* ---------- ajustes do diário (bases, estado, manutenção) ---------- */
 const MANUT_PADRAO=[['Óleo do motor',5000],['Filtro de óleo',10000],['Filtro de ar',10000],['Filtro de combustível',20000],['Aditivo (arrefecimento)',40000],['Correia dentada',50000],['Rodízio dos pneus',10000],['Troca dos pneus',40000]];
-let cfg=Object.assign({uf:'SP',bases:[{nome:'Mercado Livre',lat:null,lng:null}],manut:MANUT_PADRAO.map(([tipo,int])=>({tipo,int,ult:null}))},LSg('diacfg',{}));
+let cfg=Object.assign({fixos:{},bases:[{nome:'Mercado Livre',lat:null,lng:null}],manut:MANUT_PADRAO.map(([tipo,int])=>({tipo,int,ult:null}))},LSg('diacfg',{}));
 const salvarCfg=()=>LSs('diacfg',cfg);
-const geoCache=LSg('geocache2',{});   // cache novo: o antigo guardou ruas por engano
+const geoCache=LSg('geocache3',{});   // cache novo a cada mudança na busca
 
 /* ---------- estado do dia ---------- */
 const novoDia=()=>({id:Math.random().toString(36).slice(2,12),data:hoje(),horaSaida:agora(),partida:null,kmIni:'',fotoIni:null,cidades:[],prints:[],rota:null,
@@ -68,7 +68,7 @@ const raiz=el('div',{id:'dia'},
   el('label',{className:'f'},'📎 Prints da rota (até 6)'),el('div',{className:'prints',id:'dPrints'}),
   el('label',{className:'f'},'Cidades ou distritos, na ordem'),
   el('div',{className:'row'},el('input',{id:'dCid',placeholder:'ex.: Álvares Machado',autocomplete:'off'}),el('button',{type:'button',className:'mini',id:'dCidAdd'},'+ Adicionar')),
-  el('p',{className:'hint'},'Dica: se existir cidade com o mesmo nome em outro estado, escreva "Cidade - PR".'),
+  el('p',{className:'hint'},'Dicas: o app procura primeiro perto da cidade anterior. Distrito: "Progresso, Centenário do Sul". Estado: "Cidade - PR". Se mesmo assim errar, toque em 📍 quando estiver no lugar.'),
   el('div',{id:'dCids'}),
   el('button',{type:'button',className:'add',id:'dCalc'},'🗺️ Calcular rota (ida e volta)'),
   el('p',{className:'hint',id:'dRotaMsg'},'O cálculo precisa de internet. A volta é sempre para o ponto de partida.'),
@@ -143,29 +143,46 @@ function partida(){
 function cidades(){
  const box=$('#dCids');box.innerHTML='';
  D.cidades.forEach((c,i)=>box.append(el('div',{className:'it'},el('b',{style:'flex:none;width:24px'},String(i+1)),el('span',{style:'flex:1'},c),
+  el('button',{type:'button',className:'mini','aria-label':'Fixar este lugar na minha posição atual',style:cfg.fixos&&cfg.fixos[chaveNome(c)]?'border-color:var(--ok)':'',onclick:()=>fixar(c)},cfg.fixos&&cfg.fixos[chaveNome(c)]?'📌':'📍'),
   el('button',{type:'button',className:'mini',disabled:i===0,onclick:()=>{[D.cidades[i-1],D.cidades[i]]=[D.cidades[i],D.cidades[i-1]];D.rota=null;salvar();cidades();rotaTela()}},'↑'),
   el('button',{type:'button',className:'mini',onclick:()=>{D.cidades.splice(i,1);D.rota=null;salvar();cidades();rotaTela()}},'✕'))));
+}
+// grava a posição atual do GPS para este nome: vale para todas as próximas rotas
+function fixar(nome){
+ const m=$('#dRotaMsg');m.textContent='Buscando sua posição…';
+ navigator.geolocation.getCurrentPosition(p=>{
+  cfg.fixos=cfg.fixos||{};cfg.fixos[chaveNome(nome)]={lat:p.coords.latitude,lng:p.coords.longitude,nome:nome.trim(),uf:'',cidade:'📌 fixado'};
+  salvarCfg();D.rota=null;salvar();cidades();rotaTela();ajustes();
+  m.textContent=`📌 "${nome}" fixado na sua posição atual (±${Math.round(p.coords.accuracy)} m). Vale para as próximas rotas.`;
+ },()=>{m.textContent='Não consegui a localização. Verifique a permissão e o GPS.'},{enableHighAccuracy:true,timeout:20000});
 }
 function addCidade(){const v=$('#dCid').value.trim();if(!v)return;D.cidades.push(v);$('#dCid').value='';D.rota=null;salvar();cidades();rotaTela();$('#dCid').focus()}
 $('#dCidAdd').onclick=addCidade;$('#dCid').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addCidade()}});
 
-// Busca só cidades, distritos e vilas (nunca ruas). "Cidade - PR", "Cidade, PR" ou "Cidade/PR" limita ao estado;
-// sem estado, fica com a de mesmo nome mais próxima do ponto de partida.
+// Busca de lugares:
+// 1) lugar fixado por você (📍) vale sempre;  2) "Nome - PR" limita ao estado;  3) "Distrito, Cidade" procura em volta da cidade;
+// 4) sem isso, procura primeiro perto do ponto anterior da rota (aceita distrito, bairro e localidade) e só depois no país todo.
 const dist=(a,b)=>Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
+const chaveNome=t=>t.trim().toLowerCase();
 async function geocode(texto,perto){
- const m=texto.trim().match(/^(.*?)\s*(?:-|,|\/)\s*([A-Za-z]{2})$/),nome=(m?m[1]:texto).trim(),uf=m?m[2].toUpperCase():'';
- const chave=`${nome.toLowerCase()}|${uf}|${uf?'':perto.lat.toFixed(1)+','+perto.lng.toFixed(1)}`;
+ const fixo=cfg.fixos&&cfg.fixos[chaveNome(texto)];if(fixo)return fixo;
+ const m=texto.trim().match(/^(.*?)\s*(?:-|,|\/)\s*(.+)$/);
+ let nome=texto.trim(),uf='',ref=null,raio=1.2;
+ if(m&&/^[A-Za-z]{2}$/.test(m[2].trim())){nome=m[1].trim();uf=m[2].trim().toUpperCase()}
+ else if(m&&m[2].trim().length>2){nome=m[1].trim();ref=await geocode(m[2],perto);perto=ref;raio=0.4}
+ const chave=`${nome.toLowerCase()}|${uf}|${perto.lat.toFixed(2)},${perto.lng.toFixed(2)}|${raio}`;
  if(geoCache[chave])return geoCache[chave];
- const buscar=async extra=>{const r=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&countrycodes=br&addressdetails=1&accept-language=pt-BR&q=${encodeURIComponent(nome)}${extra}`)).json();await sleep(1100);return r};   // o serviço gratuito pede 1 busca por segundo
+ const buscar=async extra=>{const r=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15&countrycodes=br&addressdetails=1&accept-language=pt-BR&q=${encodeURIComponent(nome)}${extra}`)).json();await sleep(1100);return r};   // o serviço gratuito pede 1 busca por segundo
  const ufDe=x=>((x.address||{})['ISO3166-2-lvl4']||'').replace('BR-','');
- const lugar=x=>x.category==='place'||x.category==='boundary'||x.class==='place'||x.class==='boundary';
- let r=(await buscar('&featureType=settlement')).filter(lugar);
- if(!r.length)r=(await buscar('')).filter(lugar);   // distritos que o serviço classifica de outro jeito
+ const lugar=x=>['place','boundary'].includes(x.category||x.class);
+ const caixa=`&viewbox=${perto.lng-raio},${perto.lat+raio},${perto.lng+raio},${perto.lat-raio}&bounded=1`;
+ let r=(await buscar(caixa)).filter(lugar);                                  // perto: cidade, distrito, bairro, localidade
  if(uf)r=r.filter(x=>ufDe(x)===uf);
- if(!r.length)throw new Error(`Não encontrei a cidade "${texto}". Confira o nome${uf?'':' ou escreva com o estado, ex.: "'+nome+' - PR"'}.`);
- const pts=r.map(x=>({lat:+x.lat,lng:+x.lon,uf:ufDe(x),nome:(x.address&&(x.address.city||x.address.town||x.address.village||x.address.hamlet||x.address.municipality))||x.name||nome}));
- const melhor=uf?pts[0]:pts.sort((a,b)=>dist(a,perto)-dist(b,perto))[0];
- geoCache[chave]=melhor;LSs('geocache2',geoCache);
+ if(!r.length&&!ref){r=(await buscar('&featureType=settlement')).filter(lugar);if(uf)r=r.filter(x=>ufDe(x)===uf)}   // país todo
+ if(!r.length)throw new Error(`Não encontrei "${texto}". Tente "${nome}, Cidade próxima", ou toque em 📍 na lista quando estiver lá.`);
+ const pts=r.map(x=>{const a=x.address||{};return{lat:+x.lat,lng:+x.lon,uf:ufDe(x),nome:x.name||a.village||a.suburb||a.town||a.city||nome,cidade:a.city||a.town||a.municipality||''}});
+ const melhor=pts.sort((a,b)=>dist(a,perto)-dist(b,perto))[0];
+ geoCache[chave]=melhor;LSs('geocache3',geoCache);
  return melhor;
 }
 $('#dCalc').onclick=async()=>{
@@ -176,17 +193,30 @@ $('#dCalc').onclick=async()=>{
  try{
   m.textContent='Procurando as cidades…';
   const pts=[{nome:D.partida.nome,lat:D.partida.lat,lng:D.partida.lng}];
-  for(const c of D.cidades){const g=await geocode(c,D.partida);pts.push({nome:g.nome,uf:g.uf,lat:g.lat,lng:g.lng})}
-  pts.push({...pts[0]});
+  for(const c of D.cidades){const g=await geocode(c,pts[pts.length-1]);pts.push({nome:g.nome,uf:g.uf,cidade:g.cidade,lat:g.lat,lng:g.lng})}   // procura perto do ponto anterior
   m.textContent='Calculando o trajeto…';
-  const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson`)).json();
-  if(j.code!=='Ok'||!j.routes?.[0])throw new Error('O serviço de rotas não respondeu. Tente de novo em instantes.');
-  const R=j.routes[0];
-  D.rota={km:R.distance/1000,min:R.duration/60,trechos:R.legs.map((l,i)=>({de:pts[i].nome,para:pts[i+1].nome,km:l.distance/1000})),
-   geo:R.geometry.coordinates.map(([x,y])=>[y,x]),pontos:pts.slice(0,-1)};
-  m.textContent='✔ Rota calculada.';salvar();rotaTela();
+  await tracar(pts);m.textContent='✔ Rota calculada.';
  }catch(e){m.textContent='⚠ '+(e instanceof TypeError?'Sem resposta do serviço de mapas. Confira a internet.':e.message)}
 };
+// traça o caminho partida → pontos → volta à partida
+async function tracar(pts){
+ const ida=[...pts,pts[0]];
+ const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${ida.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson`)).json();
+ if(j.code!=='Ok'||!j.routes?.[0])throw new Error('O serviço de rotas não respondeu. Tente de novo em instantes.');
+ const R=j.routes[0];
+ D.rota={km:R.distance/1000,min:R.duration/60,trechos:R.legs.map((l,i)=>({de:ida[i].nome,para:ida[i+1].nome,km:l.distance/1000})),
+  geo:R.geometry.coordinates.map(([x,y])=>[y,x]),pontos:pts};
+ salvar();rotaTela();
+}
+// ponto arrastado no mapa: guarda como lugar fixado e refaz o trajeto
+async function moverPonto(i,ll){
+ const m=$('#dRotaMsg'),nome=D.cidades[i-1];if(!nome)return;
+ cfg.fixos=cfg.fixos||{};cfg.fixos[chaveNome(nome)]={lat:ll.lat,lng:ll.lng,nome:nome.trim(),uf:'',cidade:'📌 ajustado no mapa'};salvarCfg();
+ const pts=D.rota.pontos.map(p=>({...p}));pts[i]={...pts[i],lat:ll.lat,lng:ll.lng,cidade:'📌 ajustado no mapa'};
+ m.textContent=`Recalculando com o novo ponto de "${nome}"…`;
+ try{await tracar(pts);cidades();ajustes();m.textContent=`📌 "${nome}" ajustado no mapa e guardado. As próximas rotas já usam este ponto.`}
+ catch(e){m.textContent='⚠ '+(e instanceof TypeError?'Sem internet para recalcular. O ponto ficou guardado: toque em Calcular rota depois.':e.message)}
+}
 let mapa=null;
 const leaflet=()=>window.L?Promise.resolve():new Promise((ok,er)=>{
  document.head.append(el('link',{rel:'stylesheet',href:'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'}));
@@ -198,14 +228,20 @@ async function rotaTela(){
  box.append(el('p',{style:'font-size:22px;font-weight:800;margin:10px 0 0'},`${fmt(r.km)} km ida e volta`),
   el('p',{className:'hint'},`~${Math.floor(r.min/60)} h ${Math.round(r.min%60)} min dirigindo · `,el('a',{href:gm,target:'_blank',rel:'noopener'},'Abrir no Google Maps')),
   el('ul',{className:'leg'},...r.trechos.map(t=>el('li',{},el('span',{},`${t.de} → ${t.para}`),el('b',{},`${fmt(t.km)} km`)))),
-  el('p',{className:'hint'},'Encontradas: '+r.pontos.slice(1).map(p=>p.uf?`${p.nome} · ${p.uf}`:p.nome).join(' → ')),
-  el('div',{id:'dMapa'}));
+  el('p',{className:'hint'},'Encontradas: '+r.pontos.slice(1).map(p=>[p.nome,p.cidade&&p.cidade!==p.nome?p.cidade:'',p.uf].filter(Boolean).join(' · ')).join(' → ')),
+  el('div',{id:'dMapa'}),
+  el('p',{className:'hint'},'Ponto no lugar errado? Segure o número e arraste até o lugar certo: a rota é refeita e o ponto fica guardado.'));
  resumo();
  try{await leaflet();if(!document.getElementById('dMapa'))return;
   mapa=L.map('dMapa',{zoomControl:true,attributionControl:true});
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(mapa);
   const linha=L.polyline(r.geo,{color:'#d9480f',weight:5}).addTo(mapa);
-  r.pontos.forEach((p,i)=>L.circleMarker([p.lat,p.lng],{radius:8,color:'#14202b',fillColor:i?'#ffffff':'#d9480f',fillOpacity:1,weight:3}).addTo(mapa).bindTooltip(i?`${i}. ${p.nome}`:p.nome,{permanent:true,direction:'top',offset:[0,-8]}));
+  r.pontos.forEach((p,i)=>{
+   if(!i)return L.circleMarker([p.lat,p.lng],{radius:8,color:'#14202b',fillColor:'#d9480f',fillOpacity:1,weight:3}).addTo(mapa).bindTooltip(p.nome,{permanent:true,direction:'top',offset:[0,-8]});
+   const ic=L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],html:`<div style="width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid #14202b;display:flex;align-items:center;justify-content:center;font:800 13px system-ui;color:#14202b;box-shadow:0 2px 6px rgba(0,0,0,.35)">${i}</div>`});
+   L.marker([p.lat,p.lng],{draggable:true,icon:ic,autoPan:true}).addTo(mapa).bindTooltip(p.nome,{permanent:true,direction:'top',offset:[0,-16]})
+    .on('dragend',e=>moverPonto(i,e.target.getLatLng()));
+  });
   mapa.fitBounds(linha.getBounds(),{padding:[24,24]});
  }catch(e){const m=document.getElementById('dMapa');if(m)m.replaceChildren(el('p',{className:'hint',style:'padding:12px'},'Mapa indisponível agora (sem internet). Os km acima continuam valendo.'))}
 }
@@ -273,6 +309,9 @@ function ajustes(){
   el('button',{type:'button',className:'mini',onclick:()=>{cfg.bases.splice(i,1);salvarCfg();ajustes();partida()}},'🗑'))),
   el('p',{className:'hint'},'Para salvar a localização de uma base, toque em "📍 Salvar aqui" estando nela.'));
  c.append(el('button',{type:'button',className:'add',onclick:()=>{cfg.bases.push({nome:'Nova base',lat:null,lng:null});salvarCfg();ajustes();partida()}},'+ Base'),
+  el('label',{className:'f'},'📌 Lugares fixados por você'),
+  ...(Object.keys(cfg.fixos||{}).length?Object.entries(cfg.fixos).map(([k,f])=>el('div',{className:'it'},el('span',{style:'flex:1'},`${f.nome} · ${f.lat.toFixed(4)}, ${f.lng.toFixed(4)}`),
+   el('button',{type:'button',className:'mini',onclick:()=>{delete cfg.fixos[k];salvarCfg();ajustes();cidades()}},'🗑'))):[el('p',{className:'hint'},'Nenhum. Use 📍 ao lado de uma cidade da rota, estando no lugar.')]),
   el('label',{className:'f'},'Manutenção: a cada quantos km · km da última troca'));
  cfg.manut.forEach((m,i)=>c.append(el('div',{className:'it'},
   el('input',{value:m.tipo,style:'flex:2',oninput:e=>{m.tipo=e.target.value;salvarCfg();lembretes()}}),
