@@ -219,6 +219,7 @@ footer .wrap{display:flex;gap:8px}
  <p class="hint" id="cTestMsg">A chave aparece no Apps Script ao rodar "instalar".</p>
  <label class="f" for="cApp">Abrir qual WhatsApp</label>
  <select id="cApp"><option value="pessoal">WhatsApp pessoal</option><option value="business">WhatsApp Business</option><option value="perguntar">Perguntar na hora (wa.me)</option></select>
+ <label class="f" for="cFoto">Foto automática: tira sozinha depois de quantos segundos (0 = desligada)</label><input id="cFoto" type="number" inputmode="numeric" min="0" max="10">
  <label class="f" for="cSeg">Duração máxima do vídeo (segundos)</label><input id="cSeg" type="number" inputmode="numeric" min="2" max="30">
  <label class="f" for="cDias">Dias na lista "Salvas no celular" depois de ir para o Drive</label><input id="cDias" type="number" inputmode="numeric" min="1" max="90">
  <label class="f" for="cLoc">Opções de "Onde deixou" — uma por linha</label>
@@ -245,7 +246,7 @@ footer .wrap{display:flex;gap:8px}
 </div></div>
 
 <div class="ov" id="foto" hidden><div class="sheet" style="background:#000;color:#fff;text-align:center">
- <video id="fotoV" playsinline muted autoplay style="display:block;width:100%;max-height:62vh;object-fit:cover;border-radius:12px;background:#111"></video>
+ <div style="position:relative"><video id="fotoV" playsinline muted autoplay style="display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#111"></video><div id="fotoCont" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:88px;font-weight:800;color:#fff;text-shadow:0 2px 12px #000;pointer-events:none"></div></div>
  <p id="fotoTxt" style="margin:10px 0 0;font-weight:700">Foto</p>
  <button id="fotoBtn" aria-label="Tirar foto" style="width:84px;height:84px;border-radius:50%;background:#fff;border:6px solid #888;margin:12px auto 0;display:flex"></button>
  <div class="btns"><button id="fotoLuz" hidden style="flex:1;background:#222;color:#fff;border-color:#444">Lanterna</button><button id="fotoCancel" style="flex:1;background:#222;color:#fff;border-color:#444">Cancelar</button></div>
@@ -265,7 +266,7 @@ footer .wrap{display:flex;gap:8px}
 const $=s=>document.querySelector(s);
 const LS={get(k,d){try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}}};
 const SRV=(typeof SERVIDOR==='string'?SERVIDOR:'').trim();
-const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,
+const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,fotoAuto:2,
  locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
  modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
@@ -378,7 +379,7 @@ function colocarFoto(i,b){
  if(i===0)lerCodigo(b);   // foto da etiqueta: tenta ler o código sozinho
 }
 let ftStream=null,ftSlot=0;
-function fecharFoto(){if(ftStream)ftStream.getTracks().forEach(t=>t.stop());ftStream=null;$('#foto').hidden=true}
+function fecharFoto(){pararContagem();if(ftStream)ftStream.getTracks().forEach(t=>t.stop());ftStream=null;$('#foto').hidden=true}
 let ftCb=null;   // quando o diário pede uma foto, ela vai para cá em vez de um quadro das entregas
 function fotoArquivo(cb){const x=document.createElement('input');x.type='file';x.accept='image/*';x.capture='environment';x.onchange=async()=>{if(x.files[0])cb(await compress(x.files[0]))};x.click()}
 function capturarFoto(titulo,cb){ftCb=cb;abrirFoto(-1,null,titulo)}
@@ -386,21 +387,28 @@ async function abrirFoto(i,inp,titulo){
  ftSlot=i;
  const plano=()=>inp?inp.click():fotoArquivo(ftCb);
  if(!navigator.mediaDevices?.getUserMedia)return plano();
- try{ftStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+ try{ftStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1200},aspectRatio:{ideal:4/3}},audio:false})}
  catch(e){return plano()}
  const v=$('#fotoV');v.srcObject=ftStream;$('#foto').hidden=false;v.play().catch(()=>{});
  $('#fotoTxt').textContent=titulo||`Foto ${i+1} · ${SLOTS[i]}`;
  const tr=ftStream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};let luz=false;
  $('#fotoLuz').hidden=!cap.torch;$('#fotoLuz').textContent='Lanterna';
  $('#fotoLuz').onclick=()=>{luz=!luz;tr.applyConstraints({advanced:[{torch:luz}]}).catch(()=>{});$('#fotoLuz').textContent=luz?'Apagar lanterna':'Lanterna'};
+ if(cap.zoom)tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]}).catch(()=>{});   // abre sempre sem zoom
+ // foto automática: contagem regressiva e dispara sozinha (o botão continua valendo para tirar antes)
+ let n=+cfg.fotoAuto||0;
+ if(n>0){$('#fotoCont').textContent=n;ftTimer=setInterval(()=>{n--;if(n>0)$('#fotoCont').textContent=n;else{clearInterval(ftTimer);ftTimer=null;$('#fotoCont').textContent='';tirarFoto()}},1000)}
 }
-$('#fotoBtn').onclick=()=>{
- const v=$('#fotoV');if(!v.videoWidth)return;
+let ftTimer=null;
+const pararContagem=()=>{clearInterval(ftTimer);ftTimer=null;$('#fotoCont').textContent=''};
+$('#fotoBtn').onclick=()=>{pararContagem();tirarFoto()};
+function tirarFoto(){
+ const v=$('#fotoV');if(!v.videoWidth)return setTimeout(tirarFoto,200);   // espera a câmera ficar pronta
  const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');
  c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
  try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
  c.toBlob(b=>{if(b){if(ftCb){const f=ftCb;ftCb=null;f(b)}else colocarFoto(ftSlot,b)}fecharFoto()},'image/jpeg',.72);
-};
+}
 $('#fotoCancel').onclick=fecharFoto;
 
 window.App={capturarFoto,compress};
@@ -549,12 +557,12 @@ $('#bNova').onclick=()=>novaEntrega(true);
 
 /* ---------- configurações ---------- */
 $('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
-function abrirCfg(){$('#cDias').value=cfg.diasLista;$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
+function abrirCfg(){$('#cFoto').value=cfg.fotoAuto;$('#cDias').value=cfg.diasLista;$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
 $('#bCfg').onclick=abrirCfg;
 $('#cClose').onclick=()=>$('#cfgBox').hidden=true;
 $('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
 $('#cSave').onclick=()=>{
- cfg={diasLista:Math.min(90,Math.max(1,parseInt($('#cDias').value,10)||10)),chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
+ cfg={fotoAuto:Math.min(10,Math.max(0,parseInt($('#cFoto').value,10)||0)),diasLista:Math.min(90,Math.max(1,parseInt($('#cDias').value,10)||10)),chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
   locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
  LS.set('cfg',cfg);DB.set('chave',cfg.chave).catch(()=>{});limparLista().then(renderLista);$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
 };
