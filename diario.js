@@ -17,10 +17,10 @@ const LSs=(k,v)=>{try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}
 const MANUT_PADRAO=[['Óleo do motor',5000],['Filtro de óleo',10000],['Filtro de ar',10000],['Filtro de combustível',20000],['Aditivo (arrefecimento)',40000],['Correia dentada',50000],['Rodízio dos pneus',10000],['Troca dos pneus',40000]];
 let cfg=Object.assign({uf:'SP',bases:[{nome:'Mercado Livre',lat:null,lng:null}],manut:MANUT_PADRAO.map(([tipo,int])=>({tipo,int,ult:null}))},LSg('diacfg',{}));
 const salvarCfg=()=>LSs('diacfg',cfg);
-const geoCache=LSg('geocache',{});
+const geoCache=LSg('geocache2',{});   // cache novo: o antigo guardou ruas por engano
 
 /* ---------- estado do dia ---------- */
-const novoDia=()=>({id:Math.random().toString(36).slice(2,12),data:hoje(),horaSaida:agora(),partida:null,kmIni:'',fotoIni:null,cidades:[],rota:null,
+const novoDia=()=>({id:Math.random().toString(36).slice(2,12),data:hoje(),horaSaida:agora(),partida:null,kmIni:'',fotoIni:null,cidades:[],prints:[],rota:null,
  abast:[],ped:[],manut:[],kmFim:'',fotoFim:null,horaCheg:'',paradas:'',pacotes:'',obs:''});
 let D=novoDia(),tSalvar=null,fechados=[];
 const salvar=()=>{clearTimeout(tSalvar);tSalvar=setTimeout(()=>DB.set('diario_atual',D).catch(()=>{}),300)};
@@ -39,6 +39,11 @@ const css=`
 #dia .add{width:100%;margin-top:8px;border-style:dashed}
 #dia .res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;background:var(--pn);border-radius:12px;padding:12px 14px;margin-top:10px;font-variant-numeric:tabular-nums}
 #dia .res b{text-align:right;white-space:nowrap}
+#dia .prints{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+#dia .pr{position:relative;aspect-ratio:9/16;max-height:150px;border:2px dashed var(--ln);border-radius:10px;background:var(--pn);display:flex;align-items:center;justify-content:center;color:var(--mu);font-weight:700;cursor:pointer;overflow:hidden}
+#dia .pr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#dia .pr.has{border-style:solid;border-color:var(--ink)}
+#dia .pr button{position:absolute;top:4px;right:4px;z-index:1;min-height:34px;width:34px;padding:0;border-radius:50%;background:var(--bg)}
 #dMapa{height:260px;border-radius:12px;margin-top:10px;border:1.5px solid var(--ln)}
 #dia .ok{color:var(--ok)}#dia .er{color:var(--er)}
 #dia details{margin-top:22px}#dia summary{font-weight:800;cursor:pointer;padding:10px 0}
@@ -60,8 +65,10 @@ const raiz=el('div',{id:'dia'},
   el('label',{className:'f'},'Ponto de partida'),el('div',{className:'chips',id:'dPartida'}),el('p',{className:'hint',id:'dPartMsg'}),
   el('label',{className:'f'},'Km inicial (painel)'),el('div',{className:'row'},inpNum('dKmIni','ex.: 85230'),btnFoto('dFotoIniB')),el('div',{id:'dFotoIni'})),
  sec('Rota do dia',
+  el('label',{className:'f'},'📎 Prints da rota (até 6)'),el('div',{className:'prints',id:'dPrints'}),
   el('label',{className:'f'},'Cidades ou distritos, na ordem'),
   el('div',{className:'row'},el('input',{id:'dCid',placeholder:'ex.: Álvares Machado',autocomplete:'off'}),el('button',{type:'button',className:'mini',id:'dCidAdd'},'+ Adicionar')),
+  el('p',{className:'hint'},'Dica: se existir cidade com o mesmo nome em outro estado, escreva "Cidade - PR".'),
   el('div',{id:'dCids'}),
   el('button',{type:'button',className:'add',id:'dCalc'},'🗺️ Calcular rota (ida e volta)'),
   el('p',{className:'hint',id:'dRotaMsg'},'O cálculo precisa de internet. A volta é sempre para o ponto de partida.'),
@@ -96,6 +103,29 @@ function fotosPainel(){$('#dFotoIni').replaceChildren(thumb(D.fotoIni,()=>{D.fot
 $('#dFotoIniB').onclick=()=>foto('Painel · km inicial',b=>{D.fotoIni=b;salvar();fotosPainel()});
 $('#dFotoFimB').onclick=()=>foto('Painel · km final',b=>{D.fotoFim=b;salvar();fotosPainel()});
 
+/* ---------- prints da rota (escolhidos da galeria) ---------- */
+const MAXP=6;
+function prints(){
+ if(!D.prints)D.prints=[];
+ const box=$('#dPrints');box.innerHTML='';
+ for(let i=0;i<MAXP;i++){
+  const b=D.prints[i];
+  const q=el('div',{className:'pr'+(b?' has':''),role:'button',tabIndex:0});
+  if(b){q.append(el('img',{src:URL.createObjectURL(b),alt:'print '+(i+1)}),el('button',{type:'button','aria-label':'Remover print',onclick:e=>{e.stopPropagation();D.prints.splice(i,1);salvar();prints()}},'✕'));
+   q.onclick=()=>window.open(URL.createObjectURL(b),'_blank')}
+  else{q.textContent='+ '+(i+1);q.onclick=escolherPrints}
+  box.append(q);
+ }
+}
+function escolherPrints(){
+ const x=el('input',{type:'file',accept:'image/*',multiple:true});
+ x.onchange=async()=>{
+  for(const f of [...x.files].slice(0,MAXP-D.prints.length))D.prints.push(window.App&&App.compress?await App.compress(f,2000,.8):f);
+  salvar();prints();
+ };
+ x.click();
+}
+
 /* ---------- ponto de partida ---------- */
 function partida(){
  const box=$('#dPartida');box.innerHTML='';
@@ -119,13 +149,24 @@ function cidades(){
 function addCidade(){const v=$('#dCid').value.trim();if(!v)return;D.cidades.push(v);$('#dCid').value='';D.rota=null;salvar();cidades();rotaTela();$('#dCid').focus()}
 $('#dCidAdd').onclick=addCidade;$('#dCid').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addCidade()}});
 
-async function geocode(nome){
- const q=/,/.test(nome)?nome:`${nome}, ${cfg.uf}`;
- if(geoCache[q])return geoCache[q];
- const r=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(q)}`)).json();
- if(!r[0])throw new Error(`Não encontrei "${nome}". Tente "Distrito, Cidade".`);
- geoCache[q]={lat:+r[0].lat,lng:+r[0].lon};LSs('geocache',geoCache);await sleep(1100);   // o serviço gratuito pede 1 busca por segundo
- return geoCache[q];
+// Busca só cidades, distritos e vilas (nunca ruas). "Cidade - PR", "Cidade, PR" ou "Cidade/PR" limita ao estado;
+// sem estado, fica com a de mesmo nome mais próxima do ponto de partida.
+const dist=(a,b)=>Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
+async function geocode(texto,perto){
+ const m=texto.trim().match(/^(.*?)\s*(?:-|,|\/)\s*([A-Za-z]{2})$/),nome=(m?m[1]:texto).trim(),uf=m?m[2].toUpperCase():'';
+ const chave=`${nome.toLowerCase()}|${uf}|${uf?'':perto.lat.toFixed(1)+','+perto.lng.toFixed(1)}`;
+ if(geoCache[chave])return geoCache[chave];
+ const buscar=async extra=>{const r=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&countrycodes=br&addressdetails=1&accept-language=pt-BR&q=${encodeURIComponent(nome)}${extra}`)).json();await sleep(1100);return r};   // o serviço gratuito pede 1 busca por segundo
+ const ufDe=x=>((x.address||{})['ISO3166-2-lvl4']||'').replace('BR-','');
+ const lugar=x=>x.category==='place'||x.category==='boundary'||x.class==='place'||x.class==='boundary';
+ let r=(await buscar('&featureType=settlement')).filter(lugar);
+ if(!r.length)r=(await buscar('')).filter(lugar);   // distritos que o serviço classifica de outro jeito
+ if(uf)r=r.filter(x=>ufDe(x)===uf);
+ if(!r.length)throw new Error(`Não encontrei a cidade "${texto}". Confira o nome${uf?'':' ou escreva com o estado, ex.: "'+nome+' - PR"'}.`);
+ const pts=r.map(x=>({lat:+x.lat,lng:+x.lon,uf:ufDe(x),nome:(x.address&&(x.address.city||x.address.town||x.address.village||x.address.hamlet||x.address.municipality))||x.name||nome}));
+ const melhor=uf?pts[0]:pts.sort((a,b)=>dist(a,perto)-dist(b,perto))[0];
+ geoCache[chave]=melhor;LSs('geocache2',geoCache);
+ return melhor;
 }
 $('#dCalc').onclick=async()=>{
  const m=$('#dRotaMsg');
@@ -135,7 +176,7 @@ $('#dCalc').onclick=async()=>{
  try{
   m.textContent='Procurando as cidades…';
   const pts=[{nome:D.partida.nome,lat:D.partida.lat,lng:D.partida.lng}];
-  for(const c of D.cidades)pts.push({nome:c,...await geocode(c)});
+  for(const c of D.cidades){const g=await geocode(c,D.partida);pts.push({nome:g.nome,uf:g.uf,lat:g.lat,lng:g.lng})}
   pts.push({...pts[0]});
   m.textContent='Calculando o trajeto…';
   const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson`)).json();
@@ -157,6 +198,7 @@ async function rotaTela(){
  box.append(el('p',{style:'font-size:22px;font-weight:800;margin:10px 0 0'},`${fmt(r.km)} km ida e volta`),
   el('p',{className:'hint'},`~${Math.floor(r.min/60)} h ${Math.round(r.min%60)} min dirigindo · `,el('a',{href:gm,target:'_blank',rel:'noopener'},'Abrir no Google Maps')),
   el('ul',{className:'leg'},...r.trechos.map(t=>el('li',{},el('span',{},`${t.de} → ${t.para}`),el('b',{},`${fmt(t.km)} km`)))),
+  el('p',{className:'hint'},'Encontradas: '+r.pontos.slice(1).map(p=>p.uf?`${p.nome} · ${p.uf}`:p.nome).join(' → ')),
   el('div',{id:'dMapa'}));
  resumo();
  try{await leaflet();if(!document.getElementById('dMapa'))return;
@@ -224,8 +266,7 @@ function lembretes(){
 /* ---------- ajustes do diário ---------- */
 function ajustes(){
  const c=$('#dAjCorpo');c.innerHTML='';
- c.append(el('label',{className:'f'},'Estado padrão das cidades'),el('input',{value:cfg.uf,maxLength:2,style:'width:90px',oninput:e=>{cfg.uf=e.target.value.toUpperCase();salvarCfg()}}),
-  el('label',{className:'f'},'Bases (ponto de partida salvo)'));
+ c.append(el('label',{className:'f'},'Bases (ponto de partida salvo)'));
  cfg.bases.forEach((b,i)=>c.append(el('div',{className:'it'},
   el('input',{value:b.nome,style:'flex:1',oninput:e=>{b.nome=e.target.value;salvarCfg();partida()}}),
   el('button',{type:'button',className:'mini',onclick:()=>{navigator.geolocation.getCurrentPosition(p=>{b.lat=p.coords.latitude;b.lng=p.coords.longitude;salvarCfg();ajustes();partida()},()=>alertar('Não consegui a localização.'),{enableHighAccuracy:true,timeout:20000})}},b.lat==null?'📍 Salvar aqui':'📍 Atualizar'),
@@ -251,7 +292,7 @@ function listaFechados(){
   const ini=num(f.kmIni),fim=num(f.kmFim),rod=ini!=null&&fim!=null?fim-ini:null,g=soma(f.abast,'valor')+soma(f.ped,'valor')+soma(f.manut,'valor');
   const [a,mes,d]=f.data.split('-');
   box.append(el('div',{className:'it'},el('div',{style:'flex:1'},el('b',{},`${d}/${mes}/${a} · ${f.horaSaida||''}–${f.horaCheg||''}`),
-   el('small',{style:'display:block;color:var(--mu)'},[rod!=null?`${fmt(rod)} km rodados`:null,f.rota?`rota ${fmt(f.rota.km)} km`:null,`gastos ${brl(g)}`,f.cidades.join(' → ')].filter(Boolean).join(' · '))),
+   el('small',{style:'display:block;color:var(--mu)'},[rod!=null?`${fmt(rod)} km rodados`:null,f.rota?`rota ${fmt(f.rota.km)} km`:null,f.prints&&f.prints.length?`${f.prints.length} print${f.prints.length>1?'s':''}`:null,`gastos ${brl(g)}`,f.cidades.join(' → ')].filter(Boolean).join(' · '))),
    el('span',{className:'pill'},'⏳ no celular')));
  });
 }
@@ -264,7 +305,7 @@ $('#dFechar').onclick=async()=>{
  tudo();alertar(`✔ Dia ${data.split('-').reverse().join('/')} fechado e salvo no celular. Para uma nova saída hoje, é só preencher de novo.`);scrollTo({top:0});
 };
 
-function tudo(){preencher();partida();cidades();fotosPainel();listas();rotaTela();ajustes();listaFechados();resumo()}
+function tudo(){preencher();partida();prints();cidades();fotosPainel();listas();rotaTela();ajustes();listaFechados();resumo()}
 (async()=>{
  try{fechados=await DB.get('diarios')||[];const a=await DB.get('diario_atual');if(a)D=a}catch(e){}
  tudo();
