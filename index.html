@@ -640,11 +640,13 @@ async function restaurar(){
 }
 
 /* ---------- ocorrências salvas no celular (fila para a etapa final) ---------- */
+// sem WhatsApp, a coluna Mensagem da planilha guarda um resumo de onde/como ficou a entrega
+const resumoSemAviso=V=>[V.local&&`Deixado ${V.local}`,V.recebedor&&`Recebido por ${V.recebedor}`,V.obs&&`Obs.: ${V.obs}`].filter(Boolean).map(x=>x+'.').join(' ');
 async function salvarOcc(status){
  const V=vars();
  const o={id:st.id,status,criado:st.dt.getTime(),salvoEm:Date.now(),parada:+$('#parada').value||null,telefone:normTel($('#tel').value),nome:V.nome,
   rua:V.rua,numero:V.numero,endereco:V.endereco,itens:itens(),local:st.local?.rot||'',recebedor:V.recebedor,obs:V.obs,idPacote:V.id,
-  lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:normTel($('#tel').value)?montar():'',link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
+  lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:normTel($('#tel').value)?montar():resumoSemAviso(V),link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
  try{const ex=await DB.one(o.id);if(ex&&ex.enviadoServidor)return;await DB.put(o);renderLista();agendarFundo();sincronizar()}
  catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
 }
