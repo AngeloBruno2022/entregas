@@ -83,6 +83,11 @@ body.dia .ent{display:none!important}
 .st button{min-height:44px;padding:0 10px;background:var(--bg)}
 .st a{color:var(--ac);font-weight:600;font-size:14px}
 </style>
+<style>
+#bReg{width:100%;min-height:56px;margin-top:12px;border-radius:12px;font-size:18px;font-weight:800;background:var(--bg);border:2.5px solid var(--ac);color:var(--ac)}
+#regCv{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:#111}
+</style>
+<div class="ent wrap"><button id="bReg" type="button">🎥 Gravar entrega</button></div>
 <div class="ent wrap strip">
  <div class="st"><svg class="i"><use href="#pin"/></svg><span><b id="gpsTxt">Buscando GPS…</b><small id="gpsSub">a posição é registrada ao abrir</small></span><button id="bGps" aria-label="Atualizar GPS"><svg class="i"><use href="#rf"/></svg></button></div>
  <div class="st"><svg class="i"><use href="#clk"/></svg><span><b id="dtTxt">—</b><small>data e hora ao abrir</small></span><button id="bDt" aria-label="Atualizar data e hora"><svg class="i"><use href="#rf"/></svg></button></div>
@@ -253,7 +258,7 @@ footer .wrap{display:flex;gap:8px}
 </div></div>
 
 <div class="ov" id="rec" hidden><div class="sheet">
- <video id="live" playsinline muted autoplay></video>
+ <video id="live" playsinline muted autoplay></video><canvas id="regCv" hidden></canvas>
  <p id="recTxt" style="margin:10px 0 0;font-weight:700">Toque para gravar</p>
  <button id="recBtn" aria-label="Gravar">●</button>
  <div class="btns"><button id="recCancel" style="flex:1;background:#222;color:#fff;border-color:#444">Cancelar</button></div>
@@ -272,7 +277,7 @@ const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,fot
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
 const novoId=()=>{const a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
 const BASE=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
-const st={id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,dt:new Date(),geoAuto:false};
+const st={id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,dt:new Date(),geoAuto:false,modo:null};
 const SLOTS=['Etiqueta','Pacote','Local'];
 const isAndroid=/Android/i.test(navigator.userAgent);
 const pad=n=>String(n).padStart(2,'0');
@@ -296,6 +301,7 @@ function gps(){
  el.textContent='Buscando GPS…';sub.textContent='aguarde a precisão melhorar';t0=Date.now();
  try{watch=navigator.geolocation.watchPosition(p=>{
   st.lat=p.coords.latitude;st.lng=p.coords.longitude;st.acc=Math.round(p.coords.accuracy);showPos();salvarRascunho();
+  if(st.modo==='registro'&&!st.geoReg){st.geoReg=true;geocode()}
   if(st.acc<=15||Date.now()-t0>25000){navigator.geolocation.clearWatch(watch);watch=null;geocode()}
  },e=>{el.textContent=e.code===1?'Localização bloqueada':'Sem sinal de GPS';sub.textContent=e.code===1?'permita a localização para este site e toque em ↻':'toque em ↻ para tentar de novo'},
  {enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch(e){el.textContent='GPS indisponível aqui'}
@@ -485,8 +491,8 @@ $('#scanIn').onchange=e=>{const f=e.target.files[0];if(f)lerCodigo(f);e.target.v
 
 /* ---------- vídeo: grava e para sozinho no limite ---------- */
 function setVideo(blob){if(st.video)URL.revokeObjectURL(st.video.url);st.video={blob,url:URL.createObjectURL(blob)};renderMedia()}
-let stream=null,mr=null,tick=null;
-function fecharRec(){clearInterval(tick);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#rec').hidden=true;$('#recBtn').classList.remove('on');$('#recBtn').textContent='●'}
+let stream=null,mr=null,tick=null,regRaf=0;
+function fecharRec(){clearInterval(tick);cancelAnimationFrame(regRaf);$('#regCv').hidden=true;$('#live').hidden=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#rec').hidden=true;$('#recBtn').classList.remove('on');$('#recBtn').textContent='●'}
 async function gravar(){
  $('#vidWarn').textContent='';
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#vidIn').click();return}
@@ -503,6 +509,38 @@ $('#recBtn').onclick=()=>{
  mr.start();$('#recBtn').classList.add('on');$('#recBtn').textContent='■';
  let rest=cfg.videoSeg;$('#recTxt').textContent=`Gravando… ${rest} s`;
  tick=setInterval(()=>{rest--;$('#recTxt').textContent=`Gravando… ${Math.max(rest,0)} s`;if(rest<=0&&mr.state==='recording')mr.stop()},1000);
+};
+// 🎥 GRAVAR ENTREGA: atualiza GPS, data/hora e rua, e grava na hora um vídeo leve com marca d'água (data, hora, local)
+$('#bReg').onclick=async()=>{
+ $('#vidWarn').textContent='';
+ st.modo='registro';st.geoAuto=true;st.geoReg=false;$('#rua').value='';$('#num').value='';$('#geoHint').textContent='';
+ setNow();gps();update();
+ const okCanvas=!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream&&navigator.mediaDevices?.getUserMedia);
+ if(!okCanvas){$('#vidWarn').textContent='Este celular não grava com marca d’água: use o vídeo normal.';return gravar()}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})}
+ catch(e){$('#vidWarn').textContent='Câmera indisponível.';return}
+ const v=$('#live');v.srcObject=stream;v.play().catch(()=>{});
+ for(let i=0;i<40&&!v.videoWidth;i++)await new Promise(r=>setTimeout(r,50));
+ const W=640,H=Math.round(W*(v.videoHeight||480)/(v.videoWidth||640)),cv=$('#regCv'),g=cv.getContext('2d');
+ cv.width=W;cv.height=H;v.hidden=true;cv.hidden=false;$('#rec').hidden=false;
+ const pad=n=>String(n).padStart(2,'0');
+ const desenha=()=>{
+  g.drawImage(v,0,0,W,H);
+  const d=new Date(),linhas=[`${fData(d)}  ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+   st.lat!=null?`GPS ${st.lat.toFixed(6)}, ${st.lng.toFixed(6)}  ±${st.acc} m`:'GPS: buscando…',endereco()].filter(Boolean);
+  const h=18+linhas.length*22;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,H-h,W,h);
+  g.fillStyle='#fff';g.font='bold 17px system-ui,sans-serif';linhas.forEach((t,k)=>g.fillText(t,12,H-h+26+k*22,W-24));
+  regRaf=requestAnimationFrame(desenha);
+ };
+ desenha();
+ const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ const ch=[];mr=new MediaRecorder(cv.captureStream(24),mt?{mimeType:mt,videoBitsPerSecond:600000}:{});
+ mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
+ mr.onstop=()=>{setVideo(new Blob(ch,{type:mr.mimeType||'video/webm'}));fecharRec();
+  $('#sendSt').textContent='🎥 Registro gravado. Se quiser, leia o ID, tire foto ou anote algo, e toque em 💾 Salvar registro.';scrollTo({top:0})};
+ mr.start();$('#recBtn').classList.add('on');$('#recBtn').textContent='■';
+ let rest=cfg.videoSeg;$('#recTxt').textContent=`🎥 Gravando registro… ${rest} s`;
+ tick=setInterval(()=>{rest--;$('#recTxt').textContent=`🎥 Gravando registro… ${Math.max(rest,0)} s`;if(rest<=0&&mr.state==='recording')mr.stop()},1000);
 };
 $('#recCancel').onclick=()=>{if(mr&&mr.state==='recording'){mr.onstop=null;mr.stop()}fecharRec()};
 $('#vidIn').onchange=e=>{
@@ -525,16 +563,23 @@ function waHref(tel,txt){
  if(isAndroid&&cfg.app!=='perguntar')return `intent://send/?phone=${tel}&text=${t}#Intent;scheme=whatsapp;package=${cfg.app==='business'?'com.whatsapp.w4b':'com.whatsapp'};end`;
  return `https://wa.me/${tel}?text=${t}`;
 }
+let recado=null;const fixarRecado=t=>{recado={t,ate:Date.now()+8000};$('#sendSt').textContent=t};
 function update(){
- const txt=montar();$('#msg').textContent=txt;
- const tel=normTel($('#tel').value),a=$('#send');
+ const txt=montar(),tel=normTel($('#tel').value),a=$('#send');
+ $('#msg').textContent=tel?txt:'A mensagem do WhatsApp é montada quando você informar o número do cliente.';
+ a.textContent=!tel&&st.modo==='registro'?'💾 Salvar registro':'Enviar no WhatsApp';
  $('#telFmt').textContent=tel?`Será enviado para ${showTel(tel)}`:($('#tel').value?'Número incompleto: use DDD + número.':'Copie o número no outro app e toque em Colar.');
  if(tel){a.href=waHref(tel,txt);a.classList.remove('off');$('#sendSt').textContent=`${cfg.app==='business'?'WhatsApp Business':cfg.app==='pessoal'?'WhatsApp pessoal':'WhatsApp'} · parada #${$('#parada').value}`}
+ else if(st.modo==='registro'){a.href='#';a.classList.remove('off');$('#sendSt').textContent='Sem WhatsApp: salva só como registro (prova da entrega).'}
  else{a.href='#';a.classList.add('off');$('#sendSt').textContent='Informe o WhatsApp do cliente.'}
+ if(recado&&Date.now()<recado.ate)$('#sendSt').textContent=recado.t;
  salvarRascunho();
 }
 ['nome','tel','rua','num','itens','receb','obs','pid'].forEach(id=>$('#'+id).addEventListener('input',update));
 $('#send').onclick=e=>{if($('#send').classList.contains('off')){e.preventDefault();$('#tel').focus();return}
+ if(st.modo==='registro'&&!normTel($('#tel').value)){   // registro sem WhatsApp: só salva
+  e.preventDefault();const p=$('#parada').value;st.status='registro';
+  salvarOcc('registro').then(()=>novaEntrega(false)).then(()=>fixarRecado(`✔ Registro da parada #${p} salvo. Pronto para a próxima.`));return}
  const p=$('#parada').value,semNet=!navigator.onLine;
  if(semNet)e.preventDefault();
  st.status=semNet?'pendente':'avisado';
@@ -545,11 +590,11 @@ $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(montar());
 
 /* ---------- nova entrega ---------- */
 async function novaEntrega(salvar){
- if(salvar&&temDados())await salvarOcc(st.status||'sem aviso');
+ if(salvar&&temDados())await salvarOcc(st.status||(st.modo==='registro'?'registro':'sem aviso'));
  const p=(+$('#parada').value||0)+1;$('#parada').value=p;LS.set('parada',p);
  ['nome','tel','rua','num','receb','obs','pid'].forEach(id=>$('#'+id).value='');$('#itens').value=1;
  st.fotos.forEach(f=>f&&URL.revokeObjectURL(f.url));if(st.video)URL.revokeObjectURL(st.video.url);
- Object.assign(st,{id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,geoAuto:false});
+ Object.assign(st,{id:novoId(),status:null,local:null,fotos:[null,null,null],video:null,lat:null,lng:null,acc:null,geoAuto:false,modo:null});
  $('#geoHint').textContent='';$('#vidWarn').textContent='';$('#pidMsg').textContent='Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.';
  renderChips();renderMedia();setNow();gps();scrollTo({top:0,behavior:'smooth'});
 }
@@ -582,13 +627,13 @@ const temDados=()=>CAMPOS.some(k=>k!=='itens'&&$('#'+k).value.trim())||st.fotos.
 function salvarRascunho(){
  if(!pronto)return;clearTimeout(dTimer);
  dTimer=setTimeout(()=>{const c={};CAMPOS.forEach(k=>c[k]=$('#'+k).value);
-  DB.set('rascunho',{id:st.id,status:st.status,campos:c,local:st.local,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,
+  DB.set('rascunho',{id:st.id,status:st.status,modo:st.modo,campos:c,local:st.local,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,
    dt:st.dt.getTime(),lat:st.lat,lng:st.lng,acc:st.acc,geoAuto:st.geoAuto}).catch(()=>{})},400);
 }
 async function restaurar(){
  try{const r=await DB.get('rascunho');if(!r)return false;
   CAMPOS.forEach(k=>{if(r.campos&&r.campos[k]!=null)$('#'+k).value=r.campos[k]});
-  Object.assign(st,{id:r.id||st.id,status:r.status||null,local:r.local||null,dt:new Date(r.dt||Date.now()),lat:r.lat??null,lng:r.lng??null,acc:r.acc??null,geoAuto:!!r.geoAuto,
+  Object.assign(st,{id:r.id||st.id,status:r.status||null,modo:r.modo||null,local:r.local||null,dt:new Date(r.dt||Date.now()),lat:r.lat??null,lng:r.lng??null,acc:r.acc??null,geoAuto:!!r.geoAuto,
    fotos:(r.fotos||[null,null,null]).map(b=>b?{blob:b,url:URL.createObjectURL(b)}:null),video:r.video?{blob:r.video,url:URL.createObjectURL(r.video)}:null});
   $('#dtTxt').textContent=`${fData(st.dt)} · ${fHora(st.dt)}`;if(st.lat!=null)showPos();return true;
  }catch(e){return false}
@@ -599,7 +644,7 @@ async function salvarOcc(status){
  const V=vars();
  const o={id:st.id,status,criado:st.dt.getTime(),salvoEm:Date.now(),parada:+$('#parada').value||null,telefone:normTel($('#tel').value),nome:V.nome,
   rua:V.rua,numero:V.numero,endereco:V.endereco,itens:itens(),local:st.local?.rot||'',recebedor:V.recebedor,obs:V.obs,idPacote:V.id,
-  lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:montar(),link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
+  lat:st.lat,lng:st.lng,precisao:st.acc,mensagem:normTel($('#tel').value)?montar():'',link:V.link,fotos:st.fotos.map(f=>f?f.blob:null),video:st.video?st.video.blob:null,enviadoServidor:false};
  try{const ex=await DB.one(o.id);if(ex&&ex.enviadoServidor)return;await DB.put(o);renderLista();agendarFundo();sincronizar()}
  catch(e){$('#sendSt').textContent='⚠ Não consegui salvar no celular nesta visualização.'}
 }
@@ -641,7 +686,7 @@ async function renderLista(){
   const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=o.nFotos??(o.fotos||[]).filter(Boolean).length;
   const b=document.createElement('b');b.textContent=[`#${o.parada??'—'}`,fHora(dt),o.nome,o.telefone?showTel(o.telefone):'sem telefone'].filter(Boolean).join(' · ');
   const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
-  const pill=document.createElement('span');pill.className='pill'+(o.status==='pendente'?' pend':'');pill.textContent=`${o.status==='avisado'?'avisado':o.status==='pendente'?'⚠ aviso pendente':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
+  const pill=document.createElement('span');pill.className='pill'+(o.status==='pendente'?' pend':'');pill.textContent=`${o.status==='avisado'?'avisado':o.status==='pendente'?'⚠ aviso pendente':o.status==='registro'?'🎥 registro':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
   const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';rm.hidden=!!o.enviadoServidor;
   rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
   d.append(b,sm);
