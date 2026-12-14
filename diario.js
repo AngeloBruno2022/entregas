@@ -85,7 +85,7 @@ const raiz=el('div',{id:'dia'},
  sec('Resumo do dia',el('div',{className:'res',id:'dRes'})),
  sec('Manutenção do carro',el('div',{id:'dLemb'})),
  el('details',{id:'dAjustes'},el('summary',{},'⚙️ Ajustes do diário'),el('div',{id:'dAjCorpo'})),
- sec('Dias fechados',el('div',{id:'dLista'}),el('p',{className:'hint'},'Versão de teste: os dias ficam salvos no celular. O envio para a planilha e o Drive entra na próxima etapa.')));
+ sec('Dias fechados',el('div',{id:'dLista'}),el('p',{className:'hint'},'Cada dia fechado sobe sozinho para a planilha (aba "Diário de rota") e o Drive (pasta "Diário de rota"), quando houver internet. Nunca é apagado.')));
 const pe=$('footer');pe.after(raiz);
 raiz.after(el('div',{id:'diaFoot'},el('div',{className:'wrap'},el('p',{id:'dFechSt',style:'font-size:13px;text-align:center;margin:0 0 6px;color:var(--mu)'}),el('button',{type:'button',id:'dFechar'},'Fechar o dia'))));
 
@@ -332,7 +332,8 @@ function listaFechados(){
   const [a,mes,d]=f.data.split('-');
   box.append(el('div',{className:'it'},el('div',{style:'flex:1'},el('b',{},`${d}/${mes}/${a} · ${f.horaSaida||''}–${f.horaCheg||''}`),
    el('small',{style:'display:block;color:var(--mu)'},[rod!=null?`${fmt(rod)} km rodados`:null,f.rota?`rota ${fmt(f.rota.km)} km`:null,f.prints&&f.prints.length?`${f.prints.length} print${f.prints.length>1?'s':''}`:null,`gastos ${brl(g)}`,f.cidades.join(' → ')].filter(Boolean).join(' · '))),
-   el('span',{className:'pill'},'⏳ no celular')));
+   f.pasta?el('a',{href:f.pasta,target:'_blank',rel:'noopener',style:'color:var(--ac);font-weight:700;font-size:14px;text-decoration:none;margin-right:6px'},'📁'):null,
+   el('span',{className:'pill'},f.enviado?'✔ Drive':'⏳ fila')));
  });
 }
 let confirmar=false;
@@ -341,12 +342,50 @@ $('#dFechar').onclick=async()=>{
  confirmar=false;fechados.push(D);
  try{await DB.set('diarios',fechados)}catch(e){}
  const data=D.data;D=novoDia();await DB.set('diario_atual',D).catch(()=>{});
- tudo();alertar(`✔ Dia ${data.split('-').reverse().join('/')} fechado e salvo no celular. Para uma nova saída hoje, é só preencher de novo.`);scrollTo({top:0});
+ tudo();alertar(`✔ Dia ${data.split('-').reverse().join('/')} fechado. Ele sobe para a planilha quando houver internet. Para uma nova saída hoje, é só preencher de novo.`);scrollTo({top:0});
+ enviarDiarios();
 };
+
+/* ---------- envio dos dias fechados para a planilha (aba "Diário de rota") e o Drive ---------- */
+function dadosDia(f){
+ const ini=num(f.kmIni),fim=num(f.kmFim),rod=ini!=null&&fim!=null&&fim>=ini?fim-ini:null;
+ const lit=soma(f.abast,'litros'),comb=soma(f.abast,'valor'),ped=soma(f.ped,'valor'),man=soma(f.manut,'valor'),r2=x=>x==null?'':Math.round(x*100)/100;
+ const pts=f.rota?[...f.rota.pontos,f.rota.pontos[0]]:[];
+ return{id:f.id,data:f.data,horaSaida:f.horaSaida,horaCheg:f.horaCheg,partida:f.partida?.nome||'',cidades:f.cidades.join(' → '),
+  kmIni:ini??'',kmFim:fim??'',kmRod:r2(rod),kmRota:f.rota?r2(f.rota.km):'',dif:rod!=null&&f.rota?r2(rod-f.rota.km):'',
+  litros:lit?r2(lit):'',comb:comb?r2(comb):'',ped:ped?r2(ped):'',
+  manutTexto:f.manut.map(m=>[m.tipo,m.km&&`${m.km} km`,num(m.valor)!=null&&brl(num(m.valor))].filter(Boolean).join(' ')).join('; '),manutR:man?r2(man):'',
+  total:r2(comb+ped+man),rsKm:rod?r2((comb+ped)/rod):'',kmL:rod&&lit?r2(rod/lit):'',paradas:f.paradas||'',pacotes:f.pacotes||'',obs:f.obs||'',
+  rotaLink:pts.length?'https://www.google.com/maps/dir/'+pts.map(p=>`${p.lat},${p.lng}`).join('/'):''};
+}
+let enviandoD=false;
+async function enviarDiarios(){
+ const srv=(typeof SERVIDOR==='string'?SERVIDOR:'').trim(),chave=(LSg('cfg',{})||{}).chave;
+ if(enviandoD||!srv||!chave||!navigator.onLine||!fechados.some(f=>!f.enviado))return;
+ enviandoD=true;
+ try{
+  for(const f of fechados.filter(f=>!f.enviado)){
+   const arq=[];const add=async(nome,b)=>{if(b)arq.push({nome,mime:'image/jpeg',b64:await paraB64(b)})};
+   await add('painel_inicial',f.fotoIni);await add('painel_final',f.fotoFim);
+   for(const [i,b] of (f.prints||[]).entries())await add(`print_${i+1}`,b);
+   for(const [i,x] of f.abast.entries())await add(`cupom_${i+1}`,x.foto);
+   for(const [i,x] of f.ped.entries())await add(`pedagio_${i+1}`,x.foto);
+   for(const [i,x] of f.manut.entries())await add(`manutencao_${i+1}`,x.foto);
+   const j=await(await fetch(srv,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave,tipo:'diario',dia:dadosDia(f),arquivos:arq})})).json().catch(()=>({ok:false}));
+   if(!j.ok)throw new Error(j.erro==='chave'?'chave do servidor incorreta':'o servidor não aceitou ('+(j.erro||'atualize o servidor')+')');
+   // libera as fotos do celular: o Drive já tem tudo
+   Object.assign(f,{enviado:true,pasta:j.pasta||'',fotoIni:null,fotoFim:null,prints:[],abast:f.abast.map(x=>({...x,foto:null})),ped:f.ped.map(x=>({...x,foto:null})),manut:f.manut.map(x=>({...x,foto:null}))});
+   await DB.set('diarios',fechados);listaFechados();
+  }
+  alertar('✔ Dias fechados enviados para a planilha (aba "Diário de rota").');
+ }catch(e){alertar('⚠ Envio do diário pausado: '+(e instanceof TypeError?'sem conexão':e.message)+'. Tento de novo sozinho.')}
+ finally{enviandoD=false}
+}
+addEventListener('online',enviarDiarios);setInterval(enviarDiarios,60000);
 
 function tudo(){preencher();partida();prints();cidades();fotosPainel();listas();rotaTela();ajustes();listaFechados();resumo()}
 (async()=>{
  try{fechados=await DB.get('diarios')||[];const a=await DB.get('diario_atual');if(a)D=a}catch(e){}
- tudo();
+ tudo();enviarDiarios();
 })();
 })();
