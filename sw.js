@@ -2,7 +2,7 @@
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo (v1 → v2…).
 importScripts('config.js', 'envio.js');   // mesmo envio do app
 
-const CACHE = 'aviso-entrega-v19';
+const CACHE = 'aviso-entrega-v21';
 const FILES = ['./', './index.html', './c.html', './config.js', './envio.js', './diario.js', './video.js', './mp4-muxer.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -88,6 +88,30 @@ body.dia .ent{display:none!important}
 #regCv{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:#111}
 </style>
 <div class="ent wrap"><button id="bReg" type="button">🎥 Gravar entrega</button></div>
+<div class="ent wrap">
+<style>
+.media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.slot{position:relative;aspect-ratio:1;border:2px dashed var(--ln);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-weight:600;font-size:14px;cursor:pointer;overflow:hidden;background:var(--pn)}
+.slot svg.i{width:30px;height:30px}
+.slot img,.slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slot.has{border-style:solid;border-color:var(--ink)}
+.slot .tag{position:absolute;left:6px;bottom:6px;background:var(--ink);color:var(--bg);font-size:12px;padding:2px 7px;border-radius:6px;z-index:1}
+.slot .rm{position:absolute;right:6px;top:6px;z-index:2;min-height:40px;width:40px;padding:0;border-radius:50%;background:var(--bg)}
+.slot.vid{border-color:var(--ac)}
+</style>
+<section>
+ <h2>Fotos e vídeo <small id="mediaSum">todas opcionais</small></h2>
+ <div class="media" id="media"></div>
+ <p class="err" id="vidWarn"></p>
+ <label class="f" for="pid">ID do(s) pacote(s)</label>
+ <div class="row"><input id="pid" autocomplete="off" autocapitalize="characters"><button id="bScan" style="flex:0 0 auto"><svg class="i"><use href="#bar"/></svg>Ler</button></div>
+ <p class="hint" id="pidMsg">Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.</p>
+ <input id="scanIn" type="file" accept="image/*" capture="environment" hidden>
+ <button id="bGal" style="width:100%;margin-top:4px">Salvar fotos e vídeo na galeria</button>
+ <p class="hint" id="galMsg">Os arquivos vão para a pasta Downloads e aparecem na galeria.</p>
+ <input id="vidIn" type="file" accept="video/*" capture="environment" hidden>
+</section>
+</div>
 <div class="ent wrap strip">
  <div class="st"><svg class="i"><use href="#pin"/></svg><span><b id="gpsTxt">Buscando GPS…</b><small id="gpsSub">a posição é registrada ao abrir</small></span><button id="bGps" aria-label="Atualizar GPS"><svg class="i"><use href="#rf"/></svg></button></div>
  <div class="st"><svg class="i"><use href="#clk"/></svg><span><b id="dtTxt">—</b><small>data e hora ao abrir</small></span><button id="bDt" aria-label="Atualizar data e hora"><svg class="i"><use href="#rf"/></svg></button></div>
@@ -137,31 +161,7 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
  <input id="receb" autocomplete="off" autocapitalize="words">
  <label class="f" for="obs">Observação</label>
  <textarea id="obs" rows="2"></textarea>
- <label class="f" for="pid">ID do(s) pacote(s)</label>
- <div class="row"><input id="pid" autocomplete="off" autocapitalize="characters"><button id="bScan" style="flex:0 0 auto"><svg class="i"><use href="#bar"/></svg>Ler</button></div>
- <p class="hint" id="pidMsg">Toque em Ler e aponte a câmera: o código é lido sozinho. Se não ler, digite.</p>
- <input id="scanIn" type="file" accept="image/*" capture="environment" hidden>
 </section>
-
-<style>
-.media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
-.slot{position:relative;aspect-ratio:1;border:2px dashed var(--ln);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mu);font-weight:600;font-size:14px;cursor:pointer;overflow:hidden;background:var(--pn)}
-.slot svg.i{width:30px;height:30px}
-.slot img,.slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.slot.has{border-style:solid;border-color:var(--ink)}
-.slot .tag{position:absolute;left:6px;bottom:6px;background:var(--ink);color:var(--bg);font-size:12px;padding:2px 7px;border-radius:6px;z-index:1}
-.slot .rm{position:absolute;right:6px;top:6px;z-index:2;min-height:40px;width:40px;padding:0;border-radius:50%;background:var(--bg)}
-.slot.vid{border-color:var(--ac)}
-</style>
-<section>
- <h2>Fotos e vídeo <small id="mediaSum">todas opcionais</small></h2>
- <div class="media" id="media"></div>
- <p class="err" id="vidWarn"></p>
- <button id="bGal" style="width:100%;margin-top:4px">Salvar fotos e vídeo na galeria</button>
- <p class="hint" id="galMsg">Os arquivos vão para a pasta Downloads e aparecem na galeria.</p>
- <input id="vidIn" type="file" accept="video/*" capture="environment" hidden>
-</section>
-
 <style>
 .msg{white-space:pre-wrap;background:var(--pn);border-left:5px solid var(--ok);border-radius:4px 12px 12px 4px;padding:12px 14px;font-size:15px;margin-top:10px;overflow-wrap:anywhere}
 </style>
@@ -230,6 +230,7 @@ footer .wrap{display:flex;gap:8px}
  <label class="f" for="cApp">Abrir qual WhatsApp</label>
  <select id="cApp"><option value="pessoal">WhatsApp pessoal</option><option value="business">WhatsApp Business</option><option value="perguntar">Perguntar na hora (wa.me)</option></select>
  <label class="f" for="cFoto">Foto automática: tira sozinha depois de quantos segundos (0 = desligada)</label><input id="cFoto" type="number" inputmode="numeric" min="0" max="10">
+ <label class="f" style="display:flex;gap:10px;align-items:center"><input id="cSom" type="checkbox" style="width:24px;min-height:24px"> Gravar som (voz) nos vídeos</label>
  <label class="f" for="cSeg">Duração máxima do vídeo (segundos)</label><input id="cSeg" type="number" inputmode="numeric" min="2" max="30">
  <label class="f" for="cDias">Dias na lista "Salvas no celular" depois de ir para o Drive</label><input id="cDias" type="number" inputmode="numeric" min="1" max="90">
  <label class="f" for="cLoc">Opções de "Onde deixou" — uma por linha</label>
@@ -278,7 +279,7 @@ footer .wrap{display:flex;gap:8px}
 const $=s=>document.querySelector(s);
 const LS={get(k,d){try{const v=localStorage.getItem('ae_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ae_'+k,JSON.stringify(v))}catch(e){}}};
 const SRV=(typeof SERVIDOR==='string'?SERVIDOR:'').trim();
-const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,fotoAuto:2,
+const DEF={entregador:'Bruno',app:'pessoal',videoSeg:5,chave:'',diasLista:10,fotoAuto:2,somVideo:true,
  locais:'QUINTAL = no quintal\nGARAGEM = na garagem\nPORTA = na porta\nPORTÃO = no portão\nCAIXA DE CORREIO = na caixa de correio\nVARANDA = na varanda\nVIZINHO = com o vizinho',
  modelo:'Olá[, {nome}]! Aqui é o {entregador}, entregador. Você não estava em casa, então deixei {itens}[ {local}][ em {endereco}] às {hora} do dia {data}.[ Quem recebeu: {recebedor}.][ Obs.: {obs}.][ ID do pacote: {id}.]\nFotos e vídeo da entrega: {link}'};
 let cfg=Object.assign({},DEF,LS.get('cfg',{}));
@@ -508,8 +509,13 @@ async function gravarVideo(registro){
  $('#vidWarn').textContent='';
  if(registro){st.modo='registro';st.geoAuto=true;st.geoReg=false;$('#rua').value='';$('#num').value='';$('#geoHint').textContent='';setNow();gps();update()}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){$('#vidIn').click();return}
- try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960},aspectRatio:{ideal:4/3}},audio:false})}
- catch(e){$('#vidIn').click();return}
+ const VID={facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960},aspectRatio:{ideal:4/3}};
+ const SOM={echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1,sampleRate:48000};
+ try{stream=await navigator.mediaDevices.getUserMedia({video:VID,audio:cfg.somVideo?SOM:false})}
+ catch(e){   // microfone negado ou indisponível: grava só a imagem e avisa
+  try{stream=await navigator.mediaDevices.getUserMedia({video:VID,audio:false});if(cfg.somVideo)$('#vidWarn').textContent='Gravando sem som: permita o microfone para este app nas configurações do celular.'}
+  catch(e2){$('#vidIn').click();return}}
+ const somTrack=stream.getAudioTracks()[0]||null;
  const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
  if(cap.zoom)tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]}).catch(()=>{});
  const v=$('#live');v.srcObject=stream;v.play().catch(()=>{});
@@ -518,7 +524,7 @@ async function gravarVideo(registro){
  const W=par(vw),H=par(vh),cv=$('#regCv'),g=cv.getContext('2d'),e=W/640;
  cv.width=W;cv.height=H;v.hidden=true;cv.hidden=false;$('#rec').hidden=false;
  const pad=n=>String(n).padStart(2,'0');
- const rec=await Video.iniciar(cv,W,H);gravacao=rec;
+ const rec=await Video.iniciar(cv,W,H,30,somTrack);gravacao=rec;
  const desenha=()=>{
   g.drawImage(v,0,0,W,H);
   const d=new Date(),linhas=[`${fData(d)}  ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
@@ -529,13 +535,14 @@ async function gravarVideo(registro){
  };
  desenha();
  $('#recBtn').classList.add('on');$('#recBtn').textContent='■';
- const rotulo=registro?'🎥 Gravando registro…':'🎥 Gravando…';
+ const rotulo=(registro?'🎥 Gravando registro':'🎥 Gravando')+(somTrack?' com som…':'…');
  let rest=cfg.videoSeg;$('#recTxt').textContent=`${rotulo} ${rest} s`;
  await new Promise(fim=>{pararJa=fim;tick=setInterval(()=>{rest--;$('#recTxt').textContent=`${rotulo} ${Math.max(rest,0)} s`;if(rest<=0)fim()},1000)});
  clearInterval(tick);pararJa=null;
  if(!gravacao)return;   // cancelado
  $('#recTxt').textContent='Finalizando o vídeo…';
  const blob=await rec.parar();gravacao=null;setVideo(blob);fecharRec();
+ if(rec.som==='opus')$('#vidWarn').textContent='Este celular não gravou o som em AAC (usou Opus): o vídeo toca normalmente, mas o WhatsApp pode recusar. Me avise se acontecer.';
  if(registro){$('#sendSt').textContent='🎥 Registro gravado. Se quiser, leia o ID, tire foto ou anote algo, e toque em 💾 Salvar registro.';scrollTo({top:0})}
 }
 const gravar=()=>gravarVideo(false);
@@ -606,12 +613,12 @@ $('#bNova').onclick=()=>novaEntrega(true);
 
 /* ---------- configurações ---------- */
 $('#varList').innerHTML=['nome','entregador','itens','local','endereco','rua','numero','recebedor','obs','id','hora','data','parada','link'].map(v=>`<code>{${v}}</code>`).join('');
-function abrirCfg(){$('#cFoto').value=cfg.fotoAuto;$('#cDias').value=cfg.diasLista;$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
+function abrirCfg(){$('#cSom').checked=cfg.somVideo!==false;$('#cFoto').value=cfg.fotoAuto;$('#cDias').value=cfg.diasLista;$('#cKey').value=cfg.chave||'';$('#cEnt').value=cfg.entregador;$('#cApp').value=cfg.app;$('#cSeg').value=cfg.videoSeg;$('#cLoc').value=cfg.locais;$('#cMod').value=cfg.modelo;$('#cfgBox').hidden=false}
 $('#bCfg').onclick=abrirCfg;
 $('#cClose').onclick=()=>$('#cfgBox').hidden=true;
 $('#cReset').onclick=()=>{cfg=Object.assign({},DEF);abrirCfg()};
 $('#cSave').onclick=()=>{
- cfg={fotoAuto:Math.min(10,Math.max(0,parseInt($('#cFoto').value,10)||0)),diasLista:Math.min(90,Math.max(1,parseInt($('#cDias').value,10)||10)),chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
+ cfg={somVideo:$('#cSom').checked,fotoAuto:Math.min(10,Math.max(0,parseInt($('#cFoto').value,10)||0)),diasLista:Math.min(90,Math.max(1,parseInt($('#cDias').value,10)||10)),chave:$('#cKey').value.trim(),entregador:$('#cEnt').value.trim()||DEF.entregador,app:$('#cApp').value,videoSeg:Math.min(30,Math.max(2,parseInt($('#cSeg').value,10)||5)),
   locais:$('#cLoc').value.trim()||DEF.locais,modelo:$('#cMod').value.trim()||DEF.modelo};
  LS.set('cfg',cfg);DB.set('chave',cfg.chave).catch(()=>{});limparLista().then(renderLista);$('#cfgBox').hidden=true;renderChips();renderMedia();update();sincronizar();
 };
