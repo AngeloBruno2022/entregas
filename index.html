@@ -173,6 +173,9 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 
 <style>
 .lst{list-style:none;margin:8px 0 0;padding:0}
+#qList details{border-bottom:1.5px solid var(--ln)}#qList summary{padding:12px 0;font-weight:800;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+#qList summary small{font-weight:400;color:var(--mu)}
+.reenv{display:flex;gap:6px;margin-top:6px}.reenv input{min-height:42px;font-size:16px;padding:6px 10px}.reenv button{min-height:42px;flex:none}
 .lst li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln);font-size:14px}
 .lst li div{flex:1}.lst li b{font-size:15px}
 .lst small{color:var(--mu);display:block}
@@ -182,10 +185,12 @@ section h2 small{font-weight:400;color:var(--mu);font-size:13px}
 .pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--pn);white-space:nowrap}
 </style>
 <section>
- <h2>Salvas no celular <small id="qCount">0</small></h2>
- <ul class="lst" id="qList"></ul>
+ <h2 id="qTit" role="button" tabindex="0" aria-expanded="false" style="cursor:pointer"><span id="qSeta">▸ Salvas no celular</span> <small id="qCount">0</small></h2>
+ <div id="qBox" hidden>
+ <div id="qList"></div>
  <p class="hint" id="qDias"></p>
  <p class="hint" id="qEmpty">Cada aviso enviado (ou cada "Nova entrega" com dados) fica guardado aqui, mesmo sem internet e mesmo fechando o app.</p>
+ </div>
 </section>
 </div>
 
@@ -266,6 +271,8 @@ footer .wrap{display:flex;gap:8px}
 
 <script src="config.js"></script>
 <script src="envio.js"></script>
+<script src="mp4-muxer.js"></script>
+<script src="video.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -298,10 +305,10 @@ function gps(){
  const el=$('#gpsTxt'),sub=$('#gpsSub');
  if(!navigator.geolocation){el.textContent='GPS indisponível';return}
  if(watch!=null)navigator.geolocation.clearWatch(watch);
- el.textContent='Buscando GPS…';sub.textContent='aguarde a precisão melhorar';t0=Date.now();
+ el.textContent='Buscando GPS…';sub.textContent='aguarde a precisão melhorar';t0=Date.now();st.geoReg=false;st.geoAcc=null;
  try{watch=navigator.geolocation.watchPosition(p=>{
   st.lat=p.coords.latitude;st.lng=p.coords.longitude;st.acc=Math.round(p.coords.accuracy);showPos();salvarRascunho();
-  if(st.modo==='registro'&&!st.geoReg){st.geoReg=true;geocode()}
+  if(!st.geoReg||(st.geoAcc&&st.acc<=st.geoAcc/2&&st.acc<=30)){st.geoReg=true;st.geoAcc=st.acc;if(st.geoAuto||!$('#rua').value)geocode()}
   if(st.acc<=15||Date.now()-t0>25000){navigator.geolocation.clearWatch(watch);watch=null;geocode()}
  },e=>{el.textContent=e.code===1?'Localização bloqueada':'Sem sinal de GPS';sub.textContent=e.code===1?'permita a localização para este site e toque em ↻':'toque em ↻ para tentar de novo'},
  {enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch(e){el.textContent='GPS indisponível aqui'}
@@ -318,11 +325,12 @@ async function geocode(){
   const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${st.lat}&lon=${st.lng}&zoom=18&addressdetails=1&accept-language=pt-BR`);
   const a=(await r.json()).address||{};
   if(a.road&&(!$('#rua').value||st.geoAuto)){$('#rua').value=a.road;st.geoAuto=true}
-  if(a.house_number&&!$('#num').value)$('#num').value=a.house_number;
+  if(st.geoAuto)$('#num').value=a.house_number||'';else if(a.house_number&&!$('#num').value)$('#num').value=a.house_number;
   $('#geoHint').textContent='preenchido pelo GPS — confira';update();
  }catch(e){$('#geoHint').textContent=''}
 }
 $('#rua').addEventListener('input',()=>{st.geoAuto=false;$('#geoHint').textContent=''});
+$('#num').addEventListener('input',()=>{st.geoAuto=false});
 
 /* ---------- telefone ---------- */
 function normTel(v){let d=(v||'').replace(/\D/g,'').replace(/^0+/,'');if(d.length===10||d.length===11)d='55'+d;return /^55\d{10,11}$/.test(d)?d:''}
@@ -493,56 +501,47 @@ $('#scanIn').onchange=e=>{const f=e.target.files[0];if(f)lerCodigo(f);e.target.v
 function setVideo(blob){if(st.video)URL.revokeObjectURL(st.video.url);st.video={blob,url:URL.createObjectURL(blob)};renderMedia()}
 let stream=null,mr=null,tick=null,regRaf=0;
 function fecharRec(){clearInterval(tick);cancelAnimationFrame(regRaf);$('#regCv').hidden=true;$('#live').hidden=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('#rec').hidden=true;$('#recBtn').classList.remove('on');$('#recBtn').textContent='●'}
-async function gravar(){
+// 🎥 Vídeo com marca d'água (data, hora, GPS, endereço), em boa qualidade e MP4 padrão.
+// Começa a gravar na hora: no botão "Gravar entrega" e também no quadro de vídeo do formulário.
+let gravacao=null,pararJa=null;
+async function gravarVideo(registro){
  $('#vidWarn').textContent='';
- if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#vidIn').click();return}
- try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:854},height:{ideal:480}},audio:false})}
+ if(registro){st.modo='registro';st.geoAuto=true;st.geoReg=false;$('#rua').value='';$('#num').value='';$('#geoHint').textContent='';setNow();gps();update()}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){$('#vidIn').click();return}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960},aspectRatio:{ideal:4/3}},audio:false})}
  catch(e){$('#vidIn').click();return}
- $('#live').srcObject=stream;$('#rec').hidden=false;$('#recTxt').textContent=`Toque para gravar (até ${cfg.videoSeg} s)`;
-}
-$('#recBtn').onclick=()=>{
- if(mr&&mr.state==='recording'){mr.stop();return}
- const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
- const ch=[];mr=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:1200000}:{});
- mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
- mr.onstop=()=>{setVideo(new Blob(ch,{type:mr.mimeType||'video/webm'}));fecharRec()};
- mr.start();$('#recBtn').classList.add('on');$('#recBtn').textContent='■';
- let rest=cfg.videoSeg;$('#recTxt').textContent=`Gravando… ${rest} s`;
- tick=setInterval(()=>{rest--;$('#recTxt').textContent=`Gravando… ${Math.max(rest,0)} s`;if(rest<=0&&mr.state==='recording')mr.stop()},1000);
-};
-// 🎥 GRAVAR ENTREGA: atualiza GPS, data/hora e rua, e grava na hora um vídeo leve com marca d'água (data, hora, local)
-$('#bReg').onclick=async()=>{
- $('#vidWarn').textContent='';
- st.modo='registro';st.geoAuto=true;st.geoReg=false;$('#rua').value='';$('#num').value='';$('#geoHint').textContent='';
- setNow();gps();update();
- const okCanvas=!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream&&navigator.mediaDevices?.getUserMedia);
- if(!okCanvas){$('#vidWarn').textContent='Este celular não grava com marca d’água: use o vídeo normal.';return gravar()}
- try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false})}
- catch(e){$('#vidWarn').textContent='Câmera indisponível.';return}
+ const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
+ if(cap.zoom)tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]}).catch(()=>{});
  const v=$('#live');v.srcObject=stream;v.play().catch(()=>{});
- for(let i=0;i<40&&!v.videoWidth;i++)await new Promise(r=>setTimeout(r,50));
- const W=640,H=Math.round(W*(v.videoHeight||480)/(v.videoWidth||640)),cv=$('#regCv'),g=cv.getContext('2d');
+ for(let i=0;i<60&&!v.videoWidth;i++)await new Promise(r=>setTimeout(r,50));
+ const vw=v.videoWidth||1280,vh=v.videoHeight||960,k=Math.min(1,1280/Math.max(vw,vh)),par=x=>Math.round(x*k/2)*2;
+ const W=par(vw),H=par(vh),cv=$('#regCv'),g=cv.getContext('2d'),e=W/640;
  cv.width=W;cv.height=H;v.hidden=true;cv.hidden=false;$('#rec').hidden=false;
  const pad=n=>String(n).padStart(2,'0');
+ const rec=await Video.iniciar(cv,W,H);gravacao=rec;
  const desenha=()=>{
   g.drawImage(v,0,0,W,H);
   const d=new Date(),linhas=[`${fData(d)}  ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
    st.lat!=null?`GPS ${st.lat.toFixed(6)}, ${st.lng.toFixed(6)}  ±${st.acc} m`:'GPS: buscando…',endereco()].filter(Boolean);
-  const h=18+linhas.length*22;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,H-h,W,h);
-  g.fillStyle='#fff';g.font='bold 17px system-ui,sans-serif';linhas.forEach((t,k)=>g.fillText(t,12,H-h+26+k*22,W-24));
-  regRaf=requestAnimationFrame(desenha);
+  const lh=22*e,h=18*e+linhas.length*lh;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,H-h,W,h);
+  g.fillStyle='#fff';g.font=`bold ${Math.round(17*e)}px system-ui,sans-serif`;linhas.forEach((t,q)=>g.fillText(t,12*e,H-h+26*e+q*lh,W-24*e));
+  rec.quadro();regRaf=requestAnimationFrame(desenha);
  };
  desenha();
- const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
- const ch=[];mr=new MediaRecorder(cv.captureStream(24),mt?{mimeType:mt,videoBitsPerSecond:600000}:{});
- mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
- mr.onstop=()=>{setVideo(new Blob(ch,{type:mr.mimeType||'video/webm'}));fecharRec();
-  $('#sendSt').textContent='🎥 Registro gravado. Se quiser, leia o ID, tire foto ou anote algo, e toque em 💾 Salvar registro.';scrollTo({top:0})};
- mr.start();$('#recBtn').classList.add('on');$('#recBtn').textContent='■';
- let rest=cfg.videoSeg;$('#recTxt').textContent=`🎥 Gravando registro… ${rest} s`;
- tick=setInterval(()=>{rest--;$('#recTxt').textContent=`🎥 Gravando registro… ${Math.max(rest,0)} s`;if(rest<=0&&mr.state==='recording')mr.stop()},1000);
-};
-$('#recCancel').onclick=()=>{if(mr&&mr.state==='recording'){mr.onstop=null;mr.stop()}fecharRec()};
+ $('#recBtn').classList.add('on');$('#recBtn').textContent='■';
+ const rotulo=registro?'🎥 Gravando registro…':'🎥 Gravando…';
+ let rest=cfg.videoSeg;$('#recTxt').textContent=`${rotulo} ${rest} s`;
+ await new Promise(fim=>{pararJa=fim;tick=setInterval(()=>{rest--;$('#recTxt').textContent=`${rotulo} ${Math.max(rest,0)} s`;if(rest<=0)fim()},1000)});
+ clearInterval(tick);pararJa=null;
+ if(!gravacao)return;   // cancelado
+ $('#recTxt').textContent='Finalizando o vídeo…';
+ const blob=await rec.parar();gravacao=null;setVideo(blob);fecharRec();
+ if(registro){$('#sendSt').textContent='🎥 Registro gravado. Se quiser, leia o ID, tire foto ou anote algo, e toque em 💾 Salvar registro.';scrollTo({top:0})}
+}
+const gravar=()=>gravarVideo(false);
+$('#bReg').onclick=()=>gravarVideo(true);
+$('#recBtn').onclick=()=>{if(pararJa)pararJa()};   // ■ termina antes do tempo
+$('#recCancel').onclick=()=>{if(gravacao){gravacao.cancelar();gravacao=null}if(pararJa)pararJa();fecharRec()};
 $('#vidIn').onchange=e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;setVideo(f);
  const v=document.createElement('video');v.preload='metadata';v.src=URL.createObjectURL(f);
@@ -554,30 +553,35 @@ function endereco(){const r=$('#rua').value.trim(),n=$('#num').value.trim();retu
 function vars(){const n=itens();return{nome:$('#nome').value.trim(),entregador:cfg.entregador.trim(),parada:$('#parada').value,itens:n===1?'1 item':n+' itens',
  local:st.local?.txt||'',endereco:endereco(),rua:$('#rua').value.trim(),numero:$('#num').value.trim(),recebedor:$('#receb').value.trim(),obs:$('#obs').value.trim(),
  id:$('#pid').value.trim(),hora:fHora(st.dt),data:fData(st.dt),link:`${BASE}c.html?id=${st.id}`}}
-function montar(){
- const V=vars(),sub=t=>t.replace(/\{(\w+)\}/g,(m,k)=>k in V?V[k]:m);
+function montar(V=vars()){
+ const sub=t=>t.replace(/\{(\w+)\}/g,(m,k)=>k in V?V[k]:m);
  return sub(cfg.modelo.replace(/\[([^\[\]]*)\]/g,(m,blk)=>{const ks=[...blk.matchAll(/\{(\w+)\}/g)].map(x=>x[1]);return ks.every(k=>V[k])?blk:''})).replace(/[ \t]{2,}/g,' ').trim();
 }
+function varsDe(o){const d=new Date(o.criado),n=+o.itens||1,lc=locais().find(x=>x.rot===o.local);
+ return{nome:o.nome||'',entregador:cfg.entregador.trim(),parada:o.parada??'',itens:n===1?'1 item':n+' itens',local:lc?lc.txt:(o.local||'').toLowerCase(),
+  endereco:o.endereco||'',rua:o.rua||'',numero:o.numero||'',recebedor:o.recebedor||'',obs:o.obs||'',id:o.idPacote||'',hora:fHora(d),data:fData(d),link:o.link||''}}
 function waHref(tel,txt){
  const t=encodeURIComponent(txt);
  if(isAndroid&&cfg.app!=='perguntar')return `intent://send/?phone=${tel}&text=${t}#Intent;scheme=whatsapp;package=${cfg.app==='business'?'com.whatsapp.w4b':'com.whatsapp'};end`;
  return `https://wa.me/${tel}?text=${t}`;
 }
+const temDadosSeguro=()=>{try{return st.fotos.some(Boolean)||!!st.video||!!st.local||['nome','receb','obs','pid'].some(k=>$('#'+k).value.trim())}catch(e){return false}};
 let recado=null;const fixarRecado=t=>{recado={t,ate:Date.now()+8000};$('#sendSt').textContent=t};
 function update(){
  const txt=montar(),tel=normTel($('#tel').value),a=$('#send');
  $('#msg').textContent=tel?txt:'A mensagem do WhatsApp é montada quando você informar o número do cliente.';
- a.textContent=!tel&&st.modo==='registro'?'💾 Salvar registro':'Enviar no WhatsApp';
+ const reg=!tel&&(st.modo==='registro'||temDadosSeguro());
+ a.textContent=reg?'💾 Salvar registro':'Enviar no WhatsApp';
  $('#telFmt').textContent=tel?`Será enviado para ${showTel(tel)}`:($('#tel').value?'Número incompleto: use DDD + número.':'Copie o número no outro app e toque em Colar.');
  if(tel){a.href=waHref(tel,txt);a.classList.remove('off');$('#sendSt').textContent=`${cfg.app==='business'?'WhatsApp Business':cfg.app==='pessoal'?'WhatsApp pessoal':'WhatsApp'} · parada #${$('#parada').value}`}
- else if(st.modo==='registro'){a.href='#';a.classList.remove('off');$('#sendSt').textContent='Sem WhatsApp: salva só como registro (prova da entrega).'}
+ else if(reg){a.href='#';a.classList.remove('off');$('#sendSt').textContent='Sem WhatsApp: salva só como registro (prova da entrega).'}
  else{a.href='#';a.classList.add('off');$('#sendSt').textContent='Informe o WhatsApp do cliente.'}
  if(recado&&Date.now()<recado.ate)$('#sendSt').textContent=recado.t;
  salvarRascunho();
 }
 ['nome','tel','rua','num','itens','receb','obs','pid'].forEach(id=>$('#'+id).addEventListener('input',update));
 $('#send').onclick=e=>{if($('#send').classList.contains('off')){e.preventDefault();$('#tel').focus();return}
- if(st.modo==='registro'&&!normTel($('#tel').value)){   // registro sem WhatsApp: só salva
+ if(!normTel($('#tel').value)){   // sem número: salva como registro (sem WhatsApp)
   e.preventDefault();const p=$('#parada').value;st.status='registro';
   salvarOcc('registro').then(()=>novaEntrega(false)).then(()=>fixarRecado(`✔ Registro da parada #${p} salvo. Pronto para a próxima.`));return}
  const p=$('#parada').value,semNet=!navigator.onLine;
@@ -652,7 +656,7 @@ async function salvarOcc(status){
 }
 
 /* ---------- envio para o servidor (Drive + planilha): agora com o app aberto e, quando o sinal voltar, em segundo plano ---------- */
-let enviando=false;const semPasta=new Set();
+let enviando=false;const semPasta=new Set(),semAtual=new Set();
 const syncMsg=(t,cor)=>{const el=$('#syncSt');el.textContent=t;el.style.color=cor||'var(--mu)'};
 // pede ao Android para rodar o envio quando houver internet, mesmo com o app fechado (Chrome)
 const agendarFundo=()=>{try{navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.sync&&r.sync.register('enviar-fila')).catch(()=>{})}catch(e){}};
@@ -664,6 +668,10 @@ async function sincronizar(){
  try{
   const n=await enviarFila(SRV,cfg.chave,(i,t)=>{syncMsg(`· enviando ${i} de ${t}…`);renderLista()});
   renderLista();syncMsg(n?'· ✔ tudo no Drive':'','var(--ok)');
+  for(const o of (await DB.all()||[]).filter(o=>o.atualizar&&o.enviadoServidor&&!semAtual.has(o.id))){
+   const j=await(await fetch(SRV,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:cfg.chave,tipo:'aviso',id:o.id,telefone:o.telefone,mensagem:o.mensagem,status:o.status})})).json().catch(()=>({}));
+   if(j.ok){const x=await DB.one(o.id);if(x)await DB.put({...x,atualizar:false})}else semAtual.add(o.id);   // servidor antigo: tenta de novo na próxima abertura
+  }
   for(const o of (await DB.all()||[]).filter(o=>o.enviadoServidor&&!o.pasta&&!semPasta.has(o.id)).slice(0,20)){
    semPasta.add(o.id);
    const j=await(await fetch(`${SRV}?pasta=${o.id}&k=${encodeURIComponent(cfg.chave)}`)).json().catch(()=>({}));
@@ -682,27 +690,51 @@ async function renderLista(){
  $('#qDias').textContent=`Os itens já no Drive saem desta lista ${cfg.diasLista||10} dias depois da entrega (muda em ⚙️). A planilha e as pastas continuam com tudo.`;
  const fila=L.filter(o=>!o.enviadoServidor).length,pend=L.filter(o=>o.status==='pendente').length;
  $('#qCount').textContent=L.length?`${L.length} · ${fila?fila+' na fila':'tudo no Drive'}${pend?` · ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}`:''}`:'0';
- if(pend&&navigator.onLine)$('#sendSt').textContent=`📶 Com internet: ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}. Toque em 💬 Reenviar na lista.`;$('#qEmpty').hidden=!!L.length;
- const ul=$('#qList');ul.innerHTML='';
- L.slice(0,60).forEach(o=>{
+ if(pend&&navigator.onLine)$('#sendSt').textContent=`📶 Com internet: ${pend} aviso${pend>1?'s':''} pendente${pend>1?'s':''}. Abra "Salvas no celular" e toque em 💬 Reenviar.`;$('#qEmpty').hidden=!!L.length;
+ const box=$('#qList');box.innerHTML='';
+ const dias={};L.forEach(o=>{const k=fData(new Date(o.criado));(dias[k]=dias[k]||[]).push(o)});
+ Object.entries(dias).forEach(([dia,itens],n)=>{
+  const det=document.createElement('details'),sum=document.createElement('summary'),ul=document.createElement('ul');ul.className='lst';
+  const nf=itens.filter(o=>!o.enviadoServidor).length;
+  sum.append(dia,Object.assign(document.createElement('small'),{textContent:`${itens.length} entrega${itens.length>1?'s':''}${nf?` · ${nf} na fila`:''}`}));
+  det.append(sum,ul);if(listaAberta.has(dia))det.open=true;
+  const encher=()=>{if(ul.childElementCount)return;itens.forEach(o=>ul.append(itemLista(o)))};   // só monta os itens do dia quando abre
+  det.addEventListener('toggle',()=>{if(det.open){listaAberta.add(dia);encher()}else listaAberta.delete(dia)});
+  if(det.open)encher();
+  box.append(det);
+ });
+}
+const listaAberta=new Set();
+$('#qTit').onclick=()=>{const b=$('#qBox'),abre=b.hidden;b.hidden=!abre;$('#qTit').setAttribute('aria-expanded',abre);$('#qSeta').textContent=(abre?'▾':'▸')+' Salvas no celular'};
+function itemLista(o){
   const li=document.createElement('li'),d=document.createElement('div'),dt=new Date(o.criado),nf=o.nFotos??(o.fotos||[]).filter(Boolean).length;
   const b=document.createElement('b');b.textContent=[`#${o.parada??'—'}`,fHora(dt),o.nome,o.telefone?showTel(o.telefone):'sem telefone'].filter(Boolean).join(' · ');
-  const sm=document.createElement('small');sm.textContent=[fData(dt),o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
+  const sm=document.createElement('small');sm.textContent=[o.local,o.endereco,`${nf} foto${nf===1?'':'s'}${o.video||o.temVideo?' + vídeo':''}`].filter(Boolean).join(' · ');
   const pill=document.createElement('span');pill.className='pill'+(o.status==='pendente'?' pend':'');pill.textContent=`${o.status==='avisado'?'avisado':o.status==='pendente'?'⚠ aviso pendente':o.status==='registro'?'🎥 registro':'sem aviso'} · ${o.enviadoServidor?'✔ Drive':'⏳ fila'}`;
   const rm=document.createElement('button');rm.type='button';rm.textContent='Apagar';rm.hidden=!!o.enviadoServidor;
   rm.onclick=async()=>{if(rm.dataset.ok){await DB.del(o.id).catch(()=>{});renderLista()}else{rm.dataset.ok='1';rm.textContent='Confirmar'}};
   d.append(b,sm);
-  if(o.pasta||o.enviadoServidor){const lk=document.createElement('div');lk.className='lk';
-   if(o.pasta){const a=document.createElement('a');a.href=o.pasta;a.target='_blank';a.rel='noopener';a.textContent='📁 Pasta';lk.append(a)}
-   if(o.link){const a=document.createElement('a');a.href=o.link;a.target='_blank';a.rel='noopener';a.textContent='🧾 Comprovante';lk.append(a)}
-   d.append(lk)}
-  if(o.telefone&&o.mensagem){const lk=d.querySelector('.lk')||d.appendChild(Object.assign(document.createElement('div'),{className:'lk'}));
-   const a=document.createElement('a');a.href=waHref(o.telefone,o.mensagem);a.textContent='💬 Reenviar';
-   a.onclick=e=>{if(!navigator.onLine){e.preventDefault();$('#sendSt').textContent='⚠ Ainda sem internet: o WhatsApp não abre a conversa sem sinal.';return}
-    if(o.status!=='avisado')DB.one(o.id).then(x=>x&&DB.put({...x,status:'avisado'})).then(()=>setTimeout(renderLista,800)).catch(()=>{})};
-   lk.append(a)}
-  li.append(d,pill,rm);ul.append(li);
- });
+  const lk=document.createElement('div');lk.className='lk';
+  if(o.pasta){const a=document.createElement('a');a.href=o.pasta;a.target='_blank';a.rel='noopener';a.textContent='📁 Pasta';lk.append(a)}
+  if(o.link){const a=document.createElement('a');a.href=o.link;a.target='_blank';a.rel='noopener';a.textContent='🧾 Comprovante';lk.append(a)}
+  // 💬 Reenviar em todos: abre um campo com o último número (ou vazio) para confirmar ou trocar
+  const bt=document.createElement('a');bt.href='#';bt.textContent='💬 Reenviar';
+  bt.onclick=e=>{e.preventDefault();if(d.querySelector('.reenv'))return d.querySelector('.reenv').remove();
+   const f=document.createElement('div');f.className='reenv';
+   const t=Object.assign(document.createElement('input'),{type:'tel',inputMode:'tel',placeholder:'WhatsApp do cliente',value:o.telefone?showTel(o.telefone):''});
+   const ok=Object.assign(document.createElement('button'),{type:'button',textContent:'Enviar'});
+   ok.onclick=async()=>{
+    const tel=normTel(t.value);if(!tel){t.focus();t.placeholder='DDD + número';t.value='';return}
+    if(!navigator.onLine){$('#sendSt').textContent='⚠ Sem internet: o WhatsApp não abre a conversa sem sinal.';return}
+    const atual=await DB.one(o.id).catch(()=>null)||o,msg=(tel===atual.telefone&&atual.mensagem)?atual.mensagem:montar(varsDe(atual));
+    await DB.put({...atual,telefone:tel,mensagem:msg,status:'avisado',atualizar:!!atual.enviadoServidor}).catch(()=>{});
+    location.href=waHref(tel,msg);setTimeout(()=>{renderLista();sincronizar()},1500);
+   };
+   f.append(t,ok);d.append(f);t.focus();
+  };
+  lk.append(bt);d.append(lk);
+  li.append(d,pill,rm);return li;
+
 }
 
 /* ---------- internet e modo offline ---------- */
@@ -713,8 +745,10 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 (async()=>{
  const ok=await restaurar();renderChips();renderMedia();
- if(ok)update();else setNow();
- if(!ok||st.lat==null)gps();
+ const recarregou=(performance.getEntriesByType('navigation')[0]||{}).type==='reload';
+ if(ok&&!recarregou)update();else setNow();
+ if(recarregou){st.lat=st.lng=st.acc=null;st.geoAuto=true;st.geoReg=false;$('#rua').value='';$('#num').value='';$('#geoHint').textContent=''}
+ if(!ok||st.lat==null||recarregou)gps();
  net();pronto=true;salvarRascunho();DB.set('chave',cfg.chave||'').catch(()=>{});
  await limparLista();
  renderLista();sincronizar();
